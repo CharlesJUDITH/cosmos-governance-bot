@@ -5,7 +5,7 @@ Telegram.
 
 ## Installation
 
-Python 3.9+ is required.
+Python 3.11+ is required, and the latest version is recommended.
 
 ```
 python3 -m venv .venv
@@ -136,7 +136,7 @@ Slack, and needs no secrets.
 | `list_active_proposals` | Proposals in voting period, on one chain or all of them |
 | `get_proposal` | Full text, status and vote tally of one proposal |
 
-It needs Python 3.11+. With [uv](https://docs.astral.sh/uv/) installed, Claude Code picks it up from
+With [uv](https://docs.astral.sh/uv/) installed, Claude Code picks it up from
 `.mcp.json` when started in this directory. For any other MCP client, use this configuration:
 
 ```
@@ -156,7 +156,7 @@ It needs Python 3.11+. With [uv](https://docs.astral.sh/uv/) installed, Claude C
 
 ## Tests
 
-To run all the tests, including the MCP ones (Python 3.11+):
+To run all the tests, including the MCP ones:
 
 ```
 pip install -r requirements-mcp.txt

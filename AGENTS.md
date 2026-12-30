@@ -42,8 +42,8 @@ uv run --no-project --with-requirements requirements.txt python app.py
 - Keep the API and the MCP server read-only. Never print to stdout in the MCP server: stdout carries
   the protocol.
 - Do not return endpoint URLs in API or MCP errors: private endpoints may contain an API key.
-- Everything supports Python 3.9+ and only depends on `requests`, except the MCP server, which needs
-  Python 3.11+ and `requirements-mcp.txt`.
+- Python 3.11+ is supported. Everything only depends on `requests`, except the MCP server, which needs
+  `requirements-mcp.txt`.
 - Tests must not need the network.
 
 ## Cosmos details
