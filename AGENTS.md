@@ -45,6 +45,11 @@ uv run --no-project --with-requirements requirements.txt python app.py
   proposals.
 - The title location depends on the chain's SDK version. Always use `proposal_title`.
 - To add a chain, find it in the [chain registry](https://github.com/cosmos/chain-registry), check
-  that its status is `live`, and confirm it by running `app.py`.
+  that its status is `live`, and confirm it by running `app.py`. The registry is often outdated: also
+  check that the endpoint's latest block is recent (`/cosmos/base/tendermint/v1beta1/blocks/latest`),
+  as a halted chain still answers. Mintscan returns 200 for unknown chains, so check its pages in a
+  browser.
+- Left out when last checked (2026-12-30): `archway` and `gravity-bridge` (halted since 2026-12-17),
+  `secret` (no usable public endpoint).
 - Avoid the `rest.cosmos.directory` proxy: it picks a random node per request, and some of them
   block bots with a 403.

@@ -41,7 +41,9 @@ To post in a channel, add the bot as an administrator and use `@channelname` as 
 
 ### Chains
 
-`chains.json` maps each chain to its REST (LCD) endpoint:
+`chains.json` maps each chain to its REST (LCD) endpoint. It covers the live chains of the
+[chain registry](https://github.com/cosmos/chain-registry) that have both a Mintscan page and a
+reliable public endpoint. Add or remove chains as you like:
 
 ```
 {
@@ -51,8 +53,8 @@ To post in a channel, add the bot as an administrator and use `@channelname` as 
 ```
 
 - The key is the chain name used by Mintscan in its URLs (`https://www.mintscan.io/<name>`).
-- The default endpoints are the public ones from [Polkachu](https://polkachu.com). You can use your
-  own node, or another one from the [chain registry](https://github.com/cosmos/chain-registry).
+- The default endpoints are public ones, most of them from [Polkachu](https://polkachu.com). You can
+  use your own node, or another one from the chain registry.
 
 ## Run
 

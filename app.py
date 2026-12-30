@@ -4,10 +4,12 @@ import html
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
 TIMEOUT = 30  # seconds
+MAX_WORKERS = 16  # Chains queried at the same time
 TELEGRAM_API = "https://api.telegram.org"
 TELEGRAM_MAX_LENGTH = 4096
 MAX_TITLE_LENGTH = 300
@@ -33,6 +35,25 @@ def fetch_active_governance_proposals(endpoint):
     """Return the proposals in voting period."""
     # 2 is PROPOSAL_STATUS_VOTING_PERIOD
     return gov_get(endpoint, "proposals", {"proposal_status": "2"})["proposals"]
+
+
+def fetch_all(chains):
+    """Fetch the active proposals of several chains in parallel.
+
+    Return the proposals and the exceptions, both by chain name and in the order of `chains`. One
+    broken chain does not prevent reading the others.
+    """
+    def fetch(endpoint):
+        try:
+            return fetch_active_governance_proposals(endpoint), None
+        except (requests.RequestException, ValueError, KeyError) as e:
+            return [], e
+
+    with ThreadPoolExecutor(MAX_WORKERS) as executor:
+        results = dict(zip(chains, executor.map(fetch, chains.values())))
+    active = {chain: proposals for chain, (proposals, _) in results.items() if proposals}
+    errors = {chain: error for chain, (_, error) in results.items() if error}
+    return active, errors
 
 
 def proposal_id(proposal):
@@ -161,17 +182,10 @@ def main(argv=None):
     if args.telegram and not (token and chat_id):
         parser.error("--telegram needs the TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables")
 
-    active = {}
-    ok = True
-    for chain, endpoint in load_chain_endpoints(args.chains).items():
-        try:
-            proposals = fetch_active_governance_proposals(endpoint)
-            if proposals:
-                active[chain] = proposals
-        except (requests.RequestException, ValueError, KeyError) as e:
-            # One broken chain must not prevent reporting the others
-            print(f"Error fetching active proposals for {chain}: {e!r}", file=sys.stderr)
-            ok = False
+    active, errors = fetch_all(load_chain_endpoints(args.chains))
+    for chain, error in errors.items():
+        print(f"Error fetching active proposals for {chain}: {error!r}", file=sys.stderr)
+    ok = not errors
 
     if not active:
         print("No active proposals found.")  # Slack and Telegram reject empty messages
