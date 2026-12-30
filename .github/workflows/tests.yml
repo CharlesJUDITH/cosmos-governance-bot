@@ -10,14 +10,15 @@ permissions:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {python: "3.9", requirements: requirements.txt}  # MCP needs Python 3.11+
-          - {python: "3.11", requirements: requirements-mcp.txt}
-          - {python: "3.14", requirements: requirements-mcp.txt}
+          # MCP needs Python 3.11+, and Python 3.9 is not available on newer Ubuntu runners
+          - {python: "3.9", os: ubuntu-24.04, requirements: requirements.txt}
+          - {python: "3.11", os: ubuntu-latest, requirements: requirements-mcp.txt}
+          - {python: "3.14", os: ubuntu-latest, requirements: requirements-mcp.txt}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
