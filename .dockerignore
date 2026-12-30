@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!requirements-mcp.txt
+!app.py
+!queries.py
+!api.py
+!mcp_server.py
+!chains.json

@@ -58,6 +58,43 @@ Each run sends all the active proposals, and nothing if there are none. To get a
 The exit code is 1 if a chain could not be read or if Slack refused the message. The other chains
 are still reported when one fails.
 
+## HTTP API
+
+`python api.py` serves the proposals as JSON on http://127.0.0.1:8000. Use `--host` and `--port` to
+change the address. It needs no Slack webhook.
+
+| Path | Description |
+| --- | --- |
+| `/proposals` | Proposals in voting period on all chains. Chains that failed are listed in `errors` |
+| `/proposals?chain=cosmos` | The same, on one chain |
+| `/proposals/cosmos/50` | Full text, status and vote tally of one proposal |
+| `/chains` | The chains in `chains.json` |
+| `/health` | Health check |
+
+Errors are returned as `{"error": "..."}` with status 404 (unknown chain or proposal) or 502 (the
+chain could not be read). Results are cached for one minute. The API has no authentication or
+HTTPS: put it behind a reverse proxy to expose it on the internet.
+
+## Docker
+
+The same image runs the bot, the API and the MCP server:
+
+```
+docker build -t cosmos-governance-bot .
+
+# Bot, once
+docker run --rm -e SLACK_WEBHOOK_URL cosmos-governance-bot
+docker run --rm cosmos-governance-bot app.py --dry-run
+
+# HTTP API, on http://localhost:8000
+docker run --rm -p 127.0.0.1:8000:8000 cosmos-governance-bot api.py --host 0.0.0.0
+
+# MCP server, as the command of an MCP client
+docker run --rm -i cosmos-governance-bot mcp_server.py
+```
+
+To use your own chains, add `-v "$PWD/chains.json:/app/chains.json:ro"`.
+
 ## MCP server
 
 `mcp_server.py` lets AI agents query the same chains. It is read-only: it cannot vote or post to
@@ -89,11 +126,12 @@ It needs Python 3.11+. With [uv](https://docs.astral.sh/uv/) installed, Claude C
 
 ## Tests
 
-`python -m unittest`
+To run all the tests, including the MCP ones (Python 3.11+):
 
-The MCP tests are skipped unless `requirements-mcp.txt` is installed.
+```
+pip install -r requirements-mcp.txt
+python -m unittest
+```
 
-## TODO
-
-- API to expose the proposals
-- Docker image
+With only `requirements.txt`, the MCP tests are skipped. GitHub Actions runs everything on each pull
+request, and checks the Docker image.
