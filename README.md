@@ -68,12 +68,17 @@ Print the active proposals, soonest voting deadline first:
 
 `python app.py`
 
-Send them to Slack, Telegram, or both, instead:
+Only read the chains you care about, using their names in `chains.json`:
+
+`python app.py --only cosmos,osmosis,injective`
+
+Send the proposals to Slack, Telegram, or both, instead of printing them:
 
 ```
 python app.py --slack
 python app.py --telegram
 python app.py --slack --telegram
+python app.py --only cosmos,osmosis --telegram
 ```
 
 Nothing is sent without these options, even if the environment variables are set. Each run sends all

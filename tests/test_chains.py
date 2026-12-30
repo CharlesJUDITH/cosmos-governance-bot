@@ -36,6 +36,20 @@ class ChainsFileTest(unittest.TestCase):
                     self.assertIn("{id}", chain.proposal_url)
 
 
+class SelectChainsTest(unittest.TestCase):
+    CHAINS = {name: chains.Chain(name, name, None) for name in ("cosmos", "Osmosis", "regen")}
+
+    def test_selection(self):
+        for names in ("osmosis,cosmos", " Osmosis , COSMOS,,cosmos"):
+            with self.subTest(names=names):
+                self.assertEqual(list(chains.select_chains(self.CHAINS, names)), ["Osmosis", "cosmos"])
+
+    def test_mistakes_are_reported(self):
+        for names, expected in (("cosmos,nope,typo", "nope, typo"), ("", "no chain"), (" , ", "no chain")):
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, expected):
+                chains.select_chains(self.CHAINS, names)
+
+
 class FetchAllTest(unittest.TestCase):
     def test_chains_are_read_in_parallel(self):
         barrier = threading.Barrier(5, timeout=10)  # Only passes if all 5 are being read at once

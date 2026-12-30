@@ -30,6 +30,18 @@ def load_chains(filename):
     return chains
 
 
+def select_chains(chains, names):
+    """Return the chains with the given comma-separated names, ignoring case."""
+    by_name = {name.lower(): chain for name, chain in chains.items()}
+    wanted = list(dict.fromkeys(name.strip().lower() for name in names.split(",") if name.strip()))
+    if not wanted:
+        raise ValueError("no chain given")
+    unknown = [name for name in wanted if name not in by_name]
+    if unknown:
+        raise ValueError(f"not in the chains file: {', '.join(unknown)}")
+    return {by_name[name].name: by_name[name] for name in wanted}
+
+
 def gov_get(endpoint, path, params=None):
     """GET a path of the gov API as JSON, raising on any HTTP or JSON error."""
     base_url = f"{endpoint.rstrip('/')}/cosmos/gov"
