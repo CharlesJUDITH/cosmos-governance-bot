@@ -1,4 +1,5 @@
 import unittest
+from functools import partial
 
 from cosmos_governance import formatting
 from cosmos_governance.chains import Chain
@@ -9,8 +10,12 @@ PROPOSAL = {"id": "7", "title": "Fund it", "voting_end_time": "2027-01-02T14:33:
 
 class FormatTest(unittest.TestCase):
     def test_links_are_optional(self):
-        for format_active in (formatting.format_terminal, formatting.format_slack, formatting.format_telegram):
-            with self.subTest(format=format_active.__name__):
+        for name, format_active in (
+            ("terminal", formatting.format_terminal),
+            ("slack", partial(formatting.format_slack, heading="New")),
+            ("telegram", partial(formatting.format_telegram, heading="New")),
+        ):
+            with self.subTest(format=name):
                 self.assertIn("https://explorer/gov/7", str(format_active([(CHAIN, PROPOSAL)])))
                 without = str(format_active([(CHAIN._replace(proposal_url=None), PROPOSAL)]))
                 self.assertIn("Fund", without)
@@ -19,7 +24,7 @@ class FormatTest(unittest.TestCase):
 
     def test_telegram_messages_fit_the_limit(self):
         proposals = [{"id": str(i), "title": "\U0001f680&" * 500} for i in range(30)]
-        messages = formatting.format_telegram([(CHAIN, proposal) for proposal in proposals * 2])
+        messages = formatting.format_telegram([(CHAIN, proposal) for proposal in proposals * 2], "New")
         self.assertGreater(len(messages), 1)
         for message in messages:
             self.assertLessEqual(len(message.encode("utf-16-le")) // 2, 4096)

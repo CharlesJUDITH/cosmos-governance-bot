@@ -36,5 +36,4 @@ def notify(name, post, *args):
     except RuntimeError as e:
         print(f"Error posting to {name}: {e}", file=sys.stderr)
         return False
-    print(f"Sent the active proposals to {name}.")
     return True
