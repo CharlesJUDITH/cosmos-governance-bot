@@ -11,7 +11,10 @@ import requests
 import app
 import mcp_server
 
-CHAINS = {"good": "https://good", "bad": "https://bad"}
+CHAINS = {
+    "good": app.Chain("good", "https://good", "https://explorer/{id}"),
+    "bad": app.Chain("bad", "https://bad", None),
+}
 ACTIVE = {
     "id": "7",
     "title": "Fund it",
@@ -46,7 +49,7 @@ def fake_gov_get(endpoint, path, params=None):
 
 class McpServerTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        for name, fake in (("gov_get", fake_gov_get), ("load_chain_endpoints", lambda _: CHAINS)):
+        for name, fake in (("gov_get", fake_gov_get), ("load_chains", lambda _: CHAINS)):
             patcher = mock.patch.object(app, name, fake)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -64,7 +67,7 @@ class McpServerTest(unittest.IsolatedAsyncioTestCase):
     async def test_list_active_proposals_reports_failed_chains(self):
         result = (await self.call("list_active_proposals")).structured_content
         self.assertEqual([p["title"] for p in result["proposals"]], ["Fund it"])
-        self.assertEqual(result["proposals"][0]["url"], "https://www.mintscan.io/good/proposals/7")
+        self.assertEqual(result["proposals"][0]["url"], "https://explorer/7")
         self.assertEqual(list(result["errors"]), ["bad"])
 
     async def test_get_active_proposal_uses_live_tally(self):

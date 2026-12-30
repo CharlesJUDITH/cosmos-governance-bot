@@ -12,7 +12,8 @@ or Telegram, plus a read-only HTTP API and MCP server over the same data.
 - `Dockerfile`: one image for the bot, the API and the MCP server. New modules must be added to it
   and to `.dockerignore`
 - `.github/workflows/tests.yml`: tests and Docker checks
-- `chains.json`: chain name -> REST endpoint. The name must be the one Mintscan uses in its URLs
+- `chains.json`: chain name -> REST endpoint, when the name is the one Mintscan uses in its URLs.
+  Otherwise, an object with `rest` and `proposal_url` (null without a working explorer). Keep it sorted
 - `test_*.py`: offline tests
 
 ## Commands
@@ -47,8 +48,8 @@ uv run --no-project --with-requirements requirements.txt python app.py
 - To add a chain, find it in the [chain registry](https://github.com/cosmos/chain-registry), check
   that its status is `live`, and confirm it by running `app.py`. The registry is often outdated: also
   check that the endpoint's latest block is recent (`/cosmos/base/tendermint/v1beta1/blocks/latest`),
-  as a halted chain still answers. Mintscan returns 200 for unknown chains, so check its pages in a
-  browser.
+  as a halted chain still answers. Explorers return 200 for unknown chains and proposals, so check
+  in a browser that the proposal's title is displayed.
 - Left out when last checked (2026-12-30): `archway` and `gravity-bridge` (halted since 2026-12-17),
   `secret` (no usable public endpoint).
 - Avoid the `rest.cosmos.directory` proxy: it picks a random node per request, and some of them
