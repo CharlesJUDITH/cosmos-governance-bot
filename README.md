@@ -81,12 +81,16 @@ python app.py --slack --telegram
 python app.py --only cosmos,osmosis --telegram
 ```
 
-Nothing is sent without these options, even if the environment variables are set. Each run sends all
-the active proposals, and nothing if there are none. To get a daily summary at
-9:00, use cron:
+Nothing is sent without these options, even if the environment variables are set.
+
+Each proposal is sent once, when it enters voting, then once more as a reminder when its voting closes
+within 24 hours. The bot remembers what it sent in `sent.json`; use `--state` or the `STATE_FILE`
+environment variable to store it elsewhere. Add `--all` to send all the active proposals anyway.
+
+Run it regularly, for example every hour with cron:
 
 ```
-0 9 * * * SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...' /path/to/.venv/bin/python /path/to/app.py --slack
+0 * * * * SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...' /path/to/.venv/bin/python /path/to/app.py --slack
 ```
 
 The exit code is 1 if a chain could not be read or if a message could not be sent. The other chains
@@ -118,8 +122,10 @@ docker build -t cosmos-governance-bot .
 
 # Bot, once
 docker run --rm cosmos-governance-bot
-docker run --rm -e SLACK_WEBHOOK_URL cosmos-governance-bot app.py --slack
-docker run --rm -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID cosmos-governance-bot app.py --telegram
+
+# Bot, with notifications. The volume remembers what was sent
+docker run --rm -v cosmos-governance:/data -e SLACK_WEBHOOK_URL cosmos-governance-bot app.py --slack
+docker run --rm -v cosmos-governance:/data -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID cosmos-governance-bot app.py --telegram
 
 # HTTP API, on http://localhost:8000
 docker run --rm -p 127.0.0.1:8000:8000 cosmos-governance-bot api.py --host 0.0.0.0

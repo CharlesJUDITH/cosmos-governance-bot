@@ -5,10 +5,11 @@ import os
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-from cosmos_governance import cli, notify
+from cosmos_governance import cli, notify, state
 
 
 class FakeServer(BaseHTTPRequestHandler):
@@ -37,7 +38,7 @@ class FakeServer(BaseHTTPRequestHandler):
         pass
 
 
-V1 = {"id": "7", "title": "Fund <!channel> & co", "voting_end_time": "2027-01-02T14:33:54.8Z"}
+V1 = {"id": "7", "title": "Fund <!channel> & co", "voting_end_time": "2999-01-02T14:33:54.8Z"}
 V1BETA1 = {"proposal_id": "3", "content": {"title": "Old style"}}
 
 
@@ -52,6 +53,9 @@ class MainTest(unittest.TestCase):
         FakeServer.posts = []
         FakeServer.slack_status = 200
         FakeServer.telegram_status = 200
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.state = os.path.join(directory.name, "sent.json")
         patcher = mock.patch.object(notify, "TELEGRAM_API", self.url)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -69,7 +73,7 @@ class MainTest(unittest.TestCase):
             self.out, self.err = io.StringIO(), io.StringIO()
             with mock.patch.dict(os.environ, env, clear=True), \
                     contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
-                return cli.main(["--chains", path, *args])
+                return cli.main(["--chains", path, "--state", self.state, *args])
 
     def test_sends_v1_and_v1beta1_proposals(self):
         FakeServer.routes = {
@@ -80,7 +84,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(len(FakeServer.posts), 1)
         text = FakeServer.posts[0][1]["text"]
         self.assertIn("*New* #7: Fund &lt;!channel&gt; &amp; co", text)
-        self.assertIn("Voting ends: 2027-01-02 14:33 UTC", text)
+        self.assertIn("Voting ends: 2999-01-02 14:33 UTC", text)
         self.assertIn("https://www.mintscan.io/new/proposals/7", text)
         self.assertIn("*Old* #3: Old style", text)
         self.assertIn("https://www.mintscan.io/old/proposals/3", text)
@@ -124,6 +128,66 @@ class MainTest(unittest.TestCase):
         self.assertIn("typo", self.err.getvalue())
         self.assertEqual(FakeServer.posts, [])
 
+    def run_and_get_texts(self, *args, status=0):
+        FakeServer.posts.clear()
+        self.assertEqual(self.run_main(["good"], *args), status, self.err.getvalue())
+        return [body["text"] for _, body in FakeServer.posts]
+
+    def test_proposals_are_sent_once_then_before_their_deadline(self):
+        def closing_in(hours):
+            return state.timestamp(datetime.now(timezone.utc) + timedelta(hours=hours)) + ".5Z"
+
+        proposals = [{"id": "1", "title": "First", "voting_end_time": closing_in(48)}]
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": proposals})}
+        [text] = self.run_and_get_texts("--slack")
+        self.assertIn("New governance proposals", text)
+        self.assertEqual(self.run_and_get_texts("--slack"), [])
+        self.assertIn("Nothing new to send to Slack", self.out.getvalue())
+        self.assertEqual(len(self.run_and_get_texts("--slack", "--telegram")), 1)  # New on Telegram only
+
+        proposals.append({"id": "2", "title": "Second", "voting_end_time": closing_in(5)})
+        [text] = self.run_and_get_texts("--slack")
+        self.assertIn("Second", text)
+        self.assertNotIn("First", text)
+
+        proposals[0]["voting_end_time"] = closing_in(23)
+        [text] = self.run_and_get_texts("--slack")
+        self.assertIn("Voting closes within 24 hours", text)
+        self.assertIn("First", text)
+        self.assertNotIn("Second", text)  # It was already close to its deadline when sent
+        self.assertEqual(self.run_and_get_texts("--slack"), [])
+        [text] = self.run_and_get_texts("--slack", "--all")
+        self.assertIn("First", text)
+        self.assertIn("Second", text)
+
+        proposals[0]["voting_end_time"] = closing_in(-1)  # Closed, but still listed by the chain
+        self.assertEqual(self.run_and_get_texts("--slack"), [])
+
+    def test_failed_messages_are_sent_again(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        FakeServer.slack_status = 500
+        self.run_and_get_texts("--slack", status=1)
+        FakeServer.slack_status = 200
+        self.assertEqual(len(self.run_and_get_texts("--slack")), 1)
+
+    def test_nothing_is_sent_without_a_usable_state_file(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        for content in ("{", "[]", '{"slack": {"good/7": {}}}'):
+            with self.subTest(content=content):
+                with open(self.state, "w", encoding="utf-8") as file:
+                    file.write(content)
+                self.assertEqual(self.run_and_get_texts("--slack", status=1), [])
+                self.assertIn("cannot use the state file", self.err.getvalue())
+        self.state = os.path.join(self.state, "missing", "sent.json")
+        self.assertEqual(self.run_and_get_texts("--slack", status=1), [])
+
+    def test_printing_ignores_the_state(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        for _ in range(2):
+            self.run_and_get_texts()
+            self.assertIn("#7", self.out.getvalue())
+        self.assertFalse(os.path.exists(self.state))
+
     def test_notifications_need_their_settings(self):
         for option in ("--slack", "--telegram"):
             with self.subTest(option=option), self.assertRaises(SystemExit):
@@ -143,7 +207,7 @@ class MainTest(unittest.TestCase):
         FakeServer.slack_status = 500
         self.assertEqual(self.run_main(["good"], "--slack", "--telegram"), 1)
         self.assertEqual(len(FakeServer.posts), 2)
-        self.assertIn("Sent the active proposals to Telegram", self.out.getvalue())
+        self.assertIn("Sent to Telegram", self.out.getvalue())
 
     def test_telegram_errors_do_not_leak_the_token(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}

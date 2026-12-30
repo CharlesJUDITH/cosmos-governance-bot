@@ -28,8 +28,8 @@ def format_terminal(active):
     return "\n".join(lines)
 
 
-def format_slack(active):
-    lines = ["*Active Governance Proposals, by voting deadline:*", ""]
+def format_slack(active, heading):
+    lines = [f"*{heading}*", ""]
     for chain, proposal in active:
         pid, title, voting_end, link = proposal_details(chain, proposal)
         # Escaping prevents a title from injecting links or mentions
@@ -39,9 +39,9 @@ def format_slack(active):
     return "\n".join(lines)
 
 
-def format_telegram(active):
+def format_telegram(active, heading):
     """Return a list of HTML messages, split between proposals to fit Telegram's length limit."""
-    messages = ["<b>Active Governance Proposals, by voting deadline</b>\n\n"]
+    messages = [f"<b>{heading}</b>\n\n"]
     for chain, proposal in active:
         pid, title, voting_end, link = proposal_details(chain, proposal)
         title = html.escape(title)

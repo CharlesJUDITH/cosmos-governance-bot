@@ -1,2 +1,4 @@
 __pycache__/
 .venv/
+sent.json
+sent.json.tmp
