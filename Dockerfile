@@ -1,0 +1,11 @@
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt requirements-mcp.txt ./
+RUN pip install --no-cache-dir --root-user-action=ignore -r requirements-mcp.txt
+COPY app.py queries.py api.py mcp_server.py chains.json ./
+USER nobody
+
+ENTRYPOINT ["python"]
+CMD ["app.py"]
