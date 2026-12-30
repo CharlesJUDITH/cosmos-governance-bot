@@ -1,5 +1,6 @@
-"""Print the Cosmos governance proposals currently in voting period, or send them to Slack."""
+"""Print the Cosmos governance proposals currently in voting period, or send them to Slack or Telegram."""
 import argparse
+import html
 import json
 import os
 import sys
@@ -7,6 +8,9 @@ import sys
 import requests
 
 TIMEOUT = 30  # seconds
+TELEGRAM_API = "https://api.telegram.org"
+TELEGRAM_MAX_LENGTH = 4096
+MAX_TITLE_LENGTH = 300
 DEFAULT_CHAINS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chains.json")
 
 
@@ -53,74 +57,132 @@ def proposal_title(proposal):
     return "No title available"
 
 
-def escape_slack(text):
-    """Escape Slack control characters, so a title cannot inject links or mentions."""
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def generate_mintscan_link(chain, proposal_id):
     return f"https://www.mintscan.io/{chain}/proposals/{proposal_id}"
 
 
-def format_message(chain, proposals):
-    lines = [f"*Active Governance Proposals for {chain.title()}:*"]
-    for proposal in proposals:
-        pid = proposal_id(proposal)
-        lines.append(f"Proposal ID: {pid}")
-        lines.append(f"Title: {escape_slack(proposal_title(proposal))}")
-        voting_end = proposal.get("voting_end_time")
-        if voting_end:
-            lines.append(f"Voting ends: {voting_end[:16].replace('T', ' ')} UTC")
-        lines.append(f"Details: {generate_mintscan_link(chain, pid)}")
-        lines.append("")
+def proposal_details(chain, proposal):
+    """Return the ID, title, voting end and link to show for a proposal."""
+    pid = proposal_id(proposal)
+    # Titles are written by anyone: drop line breaks and terminal control characters
+    title = "".join(c if c.isprintable() else " " for c in proposal_title(proposal)).strip()
+    if len(title) > MAX_TITLE_LENGTH:
+        title = title[:MAX_TITLE_LENGTH] + "..."
+    voting_end = (proposal.get("voting_end_time") or "")[:16].replace("T", " ")
+    return pid, title, f"{voting_end} UTC" if voting_end else "unknown", generate_mintscan_link(chain, pid)
+
+
+def format_terminal(active):
+    lines = []
+    for chain, proposals in active.items():
+        header = f"{chain.title()} - {len(proposals)} active proposal{'s' if len(proposals) > 1 else ''}"
+        lines += [header, "=" * len(header), ""]
+        for proposal in proposals:
+            pid, title, voting_end, link = proposal_details(chain, proposal)
+            lines += [f"  #{pid}  {title}", f"  Voting ends: {voting_end}", f"  {link}", ""]
     return "\n".join(lines)
+
+
+def format_slack(active):
+    lines = []
+    for chain, proposals in active.items():
+        lines.append(f"*Active Governance Proposals for {chain.title()}:*")
+        for proposal in proposals:
+            pid, title, voting_end, link = proposal_details(chain, proposal)
+            # Escaping prevents a title from injecting links or mentions
+            title = html.escape(title, quote=False)
+            lines += [f"Proposal ID: {pid}", f"Title: {title}", f"Voting ends: {voting_end}", f"Details: {link}", ""]
+    return "\n".join(lines)
+
+
+def format_telegram(active):
+    """Return a list of HTML messages, split between proposals to fit Telegram's length limit."""
+    messages = []
+    for chain, proposals in active.items():
+        header = f"<b>Active Governance Proposals for {html.escape(chain.title())}</b>\n\n"
+        for proposal in proposals:
+            pid, title, voting_end, link = proposal_details(chain, proposal)
+            block = (f'{header}#{pid} <a href="{html.escape(link)}">{html.escape(title)}</a>\n'
+                     f"Voting ends: {voting_end}\n\n")
+            header = ""
+            # Telegram counts UTF-16 code units
+            if messages and len((messages[-1] + block).encode("utf-16-le")) // 2 <= TELEGRAM_MAX_LENGTH:
+                messages[-1] += block
+            else:
+                messages.append(block)
+    return messages
 
 
 def post_to_slack(webhook_url, message):
     response = requests.post(webhook_url, json={"text": message}, timeout=TIMEOUT)
     if response.status_code != 200:
-        raise RuntimeError(f"Slack returned an error {response.status_code}: {response.text}")
+        raise RuntimeError(f"error {response.status_code}: {response.text}")
+
+
+def post_to_telegram(token, chat_id, messages):
+    for message in messages:
+        response = requests.post(f"{TELEGRAM_API}/bot{token}/sendMessage", timeout=TIMEOUT, json={
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "link_preview_options": {"is_disabled": True},
+        })
+        if response.status_code != 200:
+            raise RuntimeError(f"error {response.status_code}: {response.text}")
+
+
+def notify(name, post, *args):
+    """Send with a post_to_* function and return whether it worked."""
+    try:
+        post(*args)
+    except requests.RequestException as e:
+        # The exception text contains the URL, which includes the webhook or token secret
+        print(f"Error posting to {name}: {type(e).__name__}", file=sys.stderr)
+        return False
+    except RuntimeError as e:
+        print(f"Error posting to {name}: {e}", file=sys.stderr)
+        return False
+    print(f"Sent the active proposals to {name}.")
+    return True
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chains", default=DEFAULT_CHAINS_FILE, help="path to the chains file")
-    parser.add_argument("--slack", action="store_true", help="send the message to Slack instead of printing it")
+    parser.add_argument("--slack", action="store_true", help="send to Slack instead of printing")
+    parser.add_argument("--telegram", action="store_true", help="send to Telegram instead of printing")
     args = parser.parse_args(argv)
 
     webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     if args.slack and not webhook_url:
         parser.error("--slack needs the SLACK_WEBHOOK_URL environment variable")
+    if args.telegram and not (token and chat_id):
+        parser.error("--telegram needs the TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables")
 
-    messages = []
-    failed = False
+    active = {}
+    ok = True
     for chain, endpoint in load_chain_endpoints(args.chains).items():
         try:
             proposals = fetch_active_governance_proposals(endpoint)
             if proposals:
-                messages.append(format_message(chain, proposals))
+                active[chain] = proposals
         except (requests.RequestException, ValueError, KeyError) as e:
             # One broken chain must not prevent reporting the others
             print(f"Error fetching active proposals for {chain}: {e!r}", file=sys.stderr)
-            failed = True
+            ok = False
 
-    if not messages:
-        print("No active proposals found.")  # Slack rejects empty messages
-    elif not args.slack:
-        print("\n".join(messages))
-    else:
-        try:
-            post_to_slack(webhook_url, "\n".join(messages))
-        except requests.RequestException as e:
-            # The exception text contains the webhook URL, which is a secret
-            print(f"Error posting to Slack: {type(e).__name__}", file=sys.stderr)
-            return 1
-        except RuntimeError as e:
-            print(f"Error posting to Slack: {e}", file=sys.stderr)
-            return 1
-        print(f"Sent active proposals for {len(messages)} chain(s) to Slack.")
-
-    return 1 if failed else 0
+    if not active:
+        print("No active proposals found.")  # Slack and Telegram reject empty messages
+        return 0 if ok else 1
+    if args.slack:
+        ok = notify("Slack", post_to_slack, webhook_url, format_slack(active)) and ok
+    if args.telegram:
+        ok = notify("Telegram", post_to_telegram, token, chat_id, format_telegram(active)) and ok
+    if not (args.slack or args.telegram):
+        print(format_terminal(active))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
