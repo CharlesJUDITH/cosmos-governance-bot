@@ -1,9 +1,9 @@
 {
-    "akash": "https://rest.cosmos.directory/akash",
-    "celestia": "https://rest.cosmos.directory/celestia",
-    "cosmos": "https://rest.cosmos.directory/cosmoshub",
-    "dydx": "https://rest.cosmos.directory/dydx",
-    "injective": "https://rest.cosmos.directory/injective",
-    "osmosis": "https://rest.cosmos.directory/osmosis",
-    "shentu": "https://rest.cosmos.directory/shentu"
+    "akash": "https://akash-api.polkachu.com",
+    "celestia": "https://celestia-api.polkachu.com",
+    "cosmos": "https://cosmos-api.polkachu.com",
+    "dydx": "https://dydx-api.polkachu.com",
+    "injective": "https://injective-api.polkachu.com",
+    "osmosis": "https://osmosis-api.polkachu.com",
+    "shentu": "https://shentu-api.polkachu.com"
 }
