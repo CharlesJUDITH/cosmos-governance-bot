@@ -56,10 +56,22 @@ class TitleTest(unittest.TestCase):
                 self.assertEqual(app.proposal_title(proposal), expected)
 
 
+CHAIN = app.Chain("one", "https://rest", "https://explorer/gov/{id}")
+
+
 class FormatTest(unittest.TestCase):
+    def test_links_are_optional(self):
+        for format_active in (app.format_terminal, app.format_slack, app.format_telegram):
+            with self.subTest(format=format_active.__name__):
+                self.assertIn("https://explorer/gov/7", str(format_active({CHAIN: [V1]})))
+                without = str(format_active({CHAIN._replace(proposal_url=None): [V1]}))
+                self.assertIn("Fund", without)
+                self.assertNotIn("http", without)
+                self.assertNotIn("None", without)
+
     def test_telegram_messages_fit_the_limit(self):
         proposals = [{"id": str(i), "title": "\U0001f680&" * 500} for i in range(30)]
-        messages = app.format_telegram({"one": proposals, "two": proposals})
+        messages = app.format_telegram({CHAIN: proposals, CHAIN._replace(name="two"): proposals})
         self.assertGreater(len(messages), 1)
         for message in messages:
             self.assertLessEqual(len(message.encode("utf-16-le")) // 2, 4096)
@@ -67,9 +79,24 @@ class FormatTest(unittest.TestCase):
         self.assertEqual("".join(messages).count("<a "), 60)
 
     def test_titles_cannot_control_the_terminal(self):
-        text = app.format_terminal({"one": [{"id": "1", "title": "a\x1b[2J\nb"}]})
+        text = app.format_terminal({CHAIN: [{"id": "1", "title": "a\x1b[2J\nb"}]})
         self.assertIn("#1  a [2J b", text)
         self.assertNotIn("\x1b", text)
+
+
+class ChainsFileTest(unittest.TestCase):
+    def test_default_file(self):
+        with open(app.DEFAULT_CHAINS_FILE, encoding="utf-8") as file:
+            names = [name for name, _ in json.load(file, object_pairs_hook=list)]
+        self.assertEqual(names, sorted(set(names)))
+        chains = app.load_chains(app.DEFAULT_CHAINS_FILE)
+        self.assertEqual(chains["cosmos"].proposal_url, "https://www.mintscan.io/cosmos/proposals/{id}")
+        for chain in chains.values():
+            with self.subTest(chain=chain.name):
+                self.assertTrue(chain.rest.startswith("https://"))
+                if chain.proposal_url is not None:
+                    self.assertTrue(chain.proposal_url.startswith("https://"))
+                    self.assertIn("{id}", chain.proposal_url)
 
 
 class MainTest(unittest.TestCase):
@@ -134,11 +161,11 @@ class MainTest(unittest.TestCase):
             barrier.wait()
             return [{"id": endpoint}]
 
-        chains = {name: name for name in "edcba"}
+        chains = [app.Chain(name, name, None) for name in "edcba"]
         with mock.patch.object(app, "fetch_active_governance_proposals", fetch):
             active, errors = app.fetch_all(chains)
-        self.assertEqual(list(active), list("edcba"))
-        self.assertEqual((active["c"], errors), ([{"id": "c"}], {}))
+        self.assertEqual(active, {chain: [{"id": chain.name}] for chain in chains})
+        self.assertEqual((list(active), errors), (chains, {}))
 
     def test_nothing_is_sent_without_proposals(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}

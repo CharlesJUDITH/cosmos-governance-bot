@@ -1,40 +1,404 @@
 {
     "agoric": "https://agoric-api.polkachu.com",
+    "aioz": {
+        "rest": "https://lcd-dataseed.aioz.network",
+        "proposal_url": "https://explorer.aioz.network/proposal/{id}"
+    },
     "akash": "https://akash-api.polkachu.com",
     "allora": "https://allora-api.polkachu.com",
     "althea": "https://althea.api.m.stavr.tech",
+    "amitis": {
+        "rest": "https://rest.amitis.network",
+        "proposal_url": null
+    },
+    "arkeo": {
+        "rest": "https://rest-seed.arkeo.network",
+        "proposal_url": "https://explorer.nodestake.org/arkeo/gov/{id}"
+    },
+    "arkh": {
+        "rest": "https://arkh.api.m.anode.team",
+        "proposal_url": null
+    },
     "atomone": "https://atomone-rest.publicnode.com",
+    "aura": {
+        "rest": "https://lcd.aura.network",
+        "proposal_url": "https://explorer.nodestake.org/aura/gov/{id}"
+    },
     "axelar": "https://axelar-api.polkachu.com",
+    "axone": {
+        "rest": "https://api.axone.cumulo.com.es",
+        "proposal_url": "https://axone.valopers.com/proposals/{id}"
+    },
     "babylon": "https://babylon-api.polkachu.com",
     "band": "https://band-api.polkachu.com",
+    "beezee": {
+        "rest": "https://rest.getbze.com",
+        "proposal_url": "https://explorer.getbze.com/beezee/gov/{id}"
+    },
+    "bitbadges": {
+        "rest": "https://lcd.bitbadges.io",
+        "proposal_url": "https://explorer.bitbadges.io/BitBadges%20Mainnet/gov/{id}"
+    },
+    "bitsong": {
+        "rest": "https://lcd.explorebitsong.com",
+        "proposal_url": null
+    },
+    "blakiston": {
+        "rest": "https://api.blakiston.org",
+        "proposal_url": "https://ping.pub/blakiston/gov/{id}"
+    },
+    "blg24": {
+        "rest": "https://api.gold24coin.com",
+        "proposal_url": null
+    },
+    "blockmaze": {
+        "rest": "https://api.blockmaze.org",
+        "proposal_url": null
+    },
+    "carbon": {
+        "rest": "https://api.carbon.network",
+        "proposal_url": null
+    },
     "celestia": "https://celestia-api.polkachu.com",
+    "chain4energy": {
+        "rest": "https://lcd.c4e.io",
+        "proposal_url": "https://explorer.nodestake.org/chain4energy/gov/{id}"
+    },
+    "cheqd": {
+        "rest": "https://cheqd-rest.publicnode.com",
+        "proposal_url": "https://explorer.stavr.tech/Cheqd-Mainnet/gov/{id}"
+    },
     "chihuahua": "https://api.chihuahua.wtf",
+    "cifer": {
+        "rest": "https://lcd.cifer.ai",
+        "proposal_url": null
+    },
+    "commercionetwork": {
+        "rest": "https://lcd-mainnet.commercio.network",
+        "proposal_url": null
+    },
     "coreum": "https://coreum-rest.publicnode.com",
     "cosmos": "https://cosmos-api.polkachu.com",
+    "cronos": {
+        "rest": "https://cronos-rest.publicnode.com",
+        "proposal_url": null
+    },
+    "cysic": {
+        "rest": "https://rest.cysic.xyz",
+        "proposal_url": "https://explorer.cysic.xyz/proposals/{id}"
+    },
+    "dchat": {
+        "rest": "https://dchat.online/rest",
+        "proposal_url": null
+    },
+    "decentr": {
+        "rest": "https://api.decentr.chaintools.tech",
+        "proposal_url": null
+    },
+    "desmos": {
+        "rest": "https://api.mainnet.desmos.network",
+        "proposal_url": "https://ezstaking.app/desmos/proposals/{id}"
+    },
+    "divine": {
+        "rest": "https://rest-mainnet.divineray.ca:443",
+        "proposal_url": "https://ping.pub/divine/gov/{id}"
+    },
+    "doravota": {
+        "rest": "https://dora-api.polkachu.com",
+        "proposal_url": "https://vota-explorer.dorafactory.org/doravota/gov/{id}"
+    },
+    "dungeon": {
+        "rest": "https://api.dungeongames.io",
+        "proposal_url": "https://explorer.chaintools.tech/Dungeon/gov/{id}"
+    },
     "dydx": "https://dydx-api.polkachu.com",
+    "dymension": {
+        "rest": "https://api.dymension.nodestake.org",
+        "proposal_url": "https://explorer.nodestake.org/dymension/gov/{id}"
+    },
+    "empowerchain": {
+        "rest": "https://empower.api.liveraven.net",
+        "proposal_url": null
+    },
+    "epix": {
+        "rest": "https://api.epix.zone",
+        "proposal_url": "https://explorer.epix.zone/#/gov/{id}"
+    },
     "fetchai": "https://fetch-api.polkachu.com",
+    "firmachain": {
+        "rest": "https://lcd-mainnet.firmachain.dev:1317",
+        "proposal_url": "https://explorer.firmachain.dev/proposals/{id}"
+    },
+    "gateway": {
+        "rest": "https://wormchain-api.polkachu.com",
+        "proposal_url": null
+    },
+    "genesisl1": {
+        "rest": "https://api.genesisl1.org",
+        "proposal_url": "https://ping.pub/genesisL1/gov/{id}"
+    },
+    "ggezchain": {
+        "rest": "https://rest.ggez.one",
+        "proposal_url": "https://explorer.ggez.one/ggezchain/proposals/{id}"
+    },
+    "gitopia": {
+        "rest": "https://gitopia.api.m.stavr.tech",
+        "proposal_url": "https://explorer.nodestake.org/gitopia/gov/{id}"
+    },
+    "gnodi": {
+        "rest": "https://api.gnodipowered.com",
+        "proposal_url": "https://explorer.nodestake.org/gnodi/gov/{id}"
+    },
+    "gonka": {
+        "rest": "https://node1.gonka.ai:8443/chain-api",
+        "proposal_url": "https://ping.pub/gonka/gov/{id}"
+    },
     "haqq": "https://haqq-api.polkachu.com",
+    "hazinachain": {
+        "rest": "https://api.hazinachain.com",
+        "proposal_url": null
+    },
+    "hipercapital": {
+        "rest": "https://api-cosmos.hipercapitalfinance.com",
+        "proposal_url": null
+    },
+    "hippoprotocol": {
+        "rest": "https://hippo-api.polkachu.com",
+        "proposal_url": null
+    },
     "humans": "https://api.humans.nodestake.org",
+    "hyve": {
+        "rest": "https://api.hyvechain.com",
+        "proposal_url": "https://ping.pub/hyve/gov/{id}"
+    },
+    "impacthub": {
+        "rest": "https://impacthub.ixo.world/rest",
+        "proposal_url": null
+    },
     "injective": "https://injective-api.polkachu.com",
     "iris": "https://api.irishub-2.irisnet.org",
+    "jackal": {
+        "rest": "https://api.jackal.nodestake.org",
+        "proposal_url": "https://explorer.nodestake.org/jackal/gov/{id}"
+    },
+    "juno": {
+        "rest": "https://juno-rest.publicnode.com",
+        "proposal_url": "https://ezstaking.app/juno/proposals/{id}"
+    },
     "kava": "https://kava-api.polkachu.com",
     "kii": "https://lcd.kiivalidator.com",
+    "kripton": {
+        "rest": "https://api.kripton.live",
+        "proposal_url": null
+    },
+    "kyve": {
+        "rest": "https://kyve-api.polkachu.com",
+        "proposal_url": "https://ezstaking.app/kyve/proposals/{id}"
+    },
+    "lava": {
+        "rest": "https://lava-api.polkachu.com",
+        "proposal_url": "https://explorer.stavr.tech/Lava-Mainnet/gov/{id}"
+    },
+    "likecoin": {
+        "rest": "https://mainnet-node.like.co",
+        "proposal_url": "https://ezstaking.app/likecoin/proposals/{id}"
+    },
+    "logchain": {
+        "rest": "https://api.uselog.xyz",
+        "proposal_url": null
+    },
+    "loyal": {
+        "rest": "https://lcd-main.joinloyal.io",
+        "proposal_url": null
+    },
+    "lumen": {
+        "rest": "https://lumen-api.linknode.org",
+        "proposal_url": "https://explorer.mekonglabs.com/lumen-mainnet/gov/{id}"
+    },
+    "lumera": {
+        "rest": "https://lumera-api.polkachu.com",
+        "proposal_url": "https://portal.lumera.io/lumera-mainnet-1/gov/{id}"
+    },
+    "lumiwaveprotocol": {
+        "rest": "https://lwp-mainnet-api.lumiwavelab.com",
+        "proposal_url": null
+    },
+    "luxa": {
+        "rest": "https://luxa-api.validatorsg.com",
+        "proposal_url": "https://explorer.onenov.xyz/luxa/gov/{id}"
+    },
     "mantra": "https://mantra-api.polkachu.com",
+    "medasdigital": {
+        "rest": "https://lcd.medas-digital.io:1317",
+        "proposal_url": "https://explorer.medas-digital.io:3100/medasdigital/gov/{id}"
+    },
     "medibloc": "https://api.gopanacea.org",
+    "mirage": {
+        "rest": "https://mirage.talk/chain/rest",
+        "proposal_url": null
+    },
+    "mtgbp": {
+        "rest": "https://lcd.mtgbp.com",
+        "proposal_url": "https://blockexplorer.mtgbp.com/mtgbp/gov/{id}"
+    },
+    "mucoin": {
+        "rest": "https://rest.mucoin.org",
+        "proposal_url": "https://explorer.utsa.tech/networks/mucoin-mainnet/governance/{id}"
+    },
+    "neutaro": {
+        "rest": "https://api2.neutaro.io:443",
+        "proposal_url": null
+    },
     "neutron": "https://neutron-api.polkachu.com",
+    "neutronx": {
+        "rest": "https://api.neutronchain.io",
+        "proposal_url": "https://explorer.neutronchain.io/governance/{id}"
+    },
+    "nibiru": {
+        "rest": "https://lcd.nibiru.fi",
+        "proposal_url": "https://explorer.nodestake.org/nibiru/gov/{id}"
+    },
     "nolus": "https://nolus-api.polkachu.com",
+    "nvnmchain": {
+        "rest": "https://api.nvnmchain.io",
+        "proposal_url": null
+    },
+    "nyx": {
+        "rest": "https://nym-api.polkachu.com",
+        "proposal_url": "https://nym.explorers.guru/proposals/{id}"
+    },
+    "optio": {
+        "rest": "https://api.optio.zone:443",
+        "proposal_url": "https://optioscan.io/proposals/{id}"
+    },
     "oraichain": "https://orai-api.polkachu.com",
     "osmosis": "https://osmosis-api.polkachu.com",
+    "ozone": {
+        "rest": "https://cosmos.ozonescan.com/api",
+        "proposal_url": null
+    },
+    "passage": {
+        "rest": "https://api.passage.io",
+        "proposal_url": null
+    },
+    "paxi": {
+        "rest": "https://mainnet-lcd.paxinet.io",
+        "proposal_url": "https://explorer.indonode.net/paxi/governance/{id}"
+    },
     "persistence": "https://persistence-api.polkachu.com",
+    "pocket": {
+        "rest": "https://pocket-api.polkachu.com",
+        "proposal_url": null
+    },
     "provenance": "https://provenance-api.polkachu.com",
+    "pundix": {
+        "rest": "https://px-rest.pundix.com",
+        "proposal_url": null
+    },
+    "qfs": {
+        "rest": "https://lcd.qfsone.com",
+        "proposal_url": "https://blockexplorer.qfsone.com/qfs/gov/{id}"
+    },
+    "qie": {
+        "rest": "https://api.qie.digital",
+        "proposal_url": null
+    },
+    "qorechain": {
+        "rest": "https://api.qore.host",
+        "proposal_url": null
+    },
+    "realio": {
+        "rest": "https://realio.api.m.stavr.tech",
+        "proposal_url": "https://explorer.nodestake.org/realio/gov/{id}"
+    },
     "regen": "https://regen-api.polkachu.com",
+    "ritbit": {
+        "rest": "https://rest.mainnet.rubin.trade",
+        "proposal_url": "https://explorer.rubin.trade/ritbit-mainnet/gov/{id}"
+    },
+    "safrochain": {
+        "rest": "https://api.safrochain.network",
+        "proposal_url": "https://safrochain.valopers.com/proposals/{id}"
+    },
     "saga": "https://saga-api.polkachu.com",
     "seda": "https://seda-api.polkachu.com",
     "sei": "https://sei-api.polkachu.com",
+    "sentinel": {
+        "rest": "https://sentinel-api.polkachu.com",
+        "proposal_url": "https://explorer.sentinel.co/proposals/{id}"
+    },
+    "shareledger": {
+        "rest": "https://lcd.explorer.shareri.ng",
+        "proposal_url": null
+    },
     "shentu": "https://shentu-api.polkachu.com",
+    "shido": {
+        "rest": "https://api-shido.onenov.xyz",
+        "proposal_url": "https://explorer.256x25.tech/shido/gov/{id}"
+    },
+    "six": {
+        "rest": "https://sixnet-api.sixprotocol.net",
+        "proposal_url": null
+    },
+    "sommelier": {
+        "rest": "https://sommelier-api.polkachu.com",
+        "proposal_url": "https://ezstaking.app/sommelier/proposals/{id}"
+    },
+    "sovr": {
+        "rest": "https://api.sovrchain.net",
+        "proposal_url": null
+    },
+    "steemvm": {
+        "rest": "https://api.steemvmscan.com",
+        "proposal_url": "https://steemvmscan.com/proposals/{id}"
+    },
+    "stoc": {
+        "rest": "https://api-stoc-mainnet.stochainscan.io",
+        "proposal_url": "https://stochainscan.io/en/proposal/{id}"
+    },
+    "taketitan": {
+        "rest": "https://lcd.taketitan.com",
+        "proposal_url": "https://blockexplorer.taketitan.com/taketitan/gov/{id}"
+    },
+    "tatcoin": {
+        "rest": "https://tat-coin.duckdns.org",
+        "proposal_url": null
+    },
+    "terpnetwork": {
+        "rest": "https://terp.api.m.anode.team",
+        "proposal_url": null
+    },
     "terra": "https://terra-api.polkachu.com",
     "terra-classic": "https://terra-classic-lcd.publicnode.com",
+    "turkchain": {
+        "rest": "https://api.turkscan.com",
+        "proposal_url": null
+    },
+    "unification": {
+        "rest": "https://rest.unification.io",
+        "proposal_url": "https://explorer.unification.io/u/gov/{id}"
+    },
+    "union": {
+        "rest": "https://rest.union.build",
+        "proposal_url": "https://explorer.union.build/union/gov/{id}"
+    },
+    "uptick": {
+        "rest": "https://rest.uptick.network",
+        "proposal_url": "https://explorer.nodestake.org/uptick/gov/{id}"
+    },
+    "wpdl2a": {
+        "rest": "https://api-l2a.peaceism.io",
+        "proposal_url": "https://ping.pub/wpdl2a/gov/{id}"
+    },
     "xion": "https://verona-api.polkachu.com",
     "xpla": "https://xpla-api.polkachu.com",
+    "xrplevm": {
+        "rest": "https://xrp-api.polkachu.com",
+        "proposal_url": "https://governance.xrplevm.org/proposals/{id}"
+    },
+    "zetaphy": {
+        "rest": "https://rpc.sawasdeecoin.com/rest",
+        "proposal_url": "https://explorer.sawasdeecoin.com/?network=mainnet#/gov/{id}"
+    },
     "zigchain": "https://zigchain-api.polkachu.com"
 }

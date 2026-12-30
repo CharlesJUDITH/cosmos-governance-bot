@@ -15,13 +15,13 @@ class UpstreamError(Exception):
 
 
 def load_chains():
-    return app.load_chain_endpoints(app.DEFAULT_CHAINS_FILE)
+    return app.load_chains(app.DEFAULT_CHAINS_FILE)
 
 
-def get_endpoint(chains, chain):
-    if chain not in chains:
-        raise NotFoundError(f"Unknown chain {chain!r}. Available chains: {', '.join(chains)}")
-    return chains[chain]
+def get_chain(chains, name):
+    if name not in chains:
+        raise NotFoundError(f"Unknown chain {name!r}. Available chains: {', '.join(chains)}")
+    return chains[name]
 
 
 def http_status(error):
@@ -36,14 +36,13 @@ def describe(error):
 
 
 def summarize(chain, proposal):
-    pid = app.proposal_id(proposal)
     return {
-        "chain": chain,
-        "id": pid,
+        "chain": chain.name,
+        "id": app.proposal_id(proposal),
         "title": app.proposal_title(proposal),
         "status": proposal.get("status"),
         "voting_end_time": proposal.get("voting_end_time"),
-        "url": app.generate_mintscan_link(chain, pid),
+        "url": app.proposal_link(chain, proposal),
     }
 
 
@@ -58,31 +57,30 @@ def proposal_summary(proposal):
     return None
 
 
-def list_active_proposals(chain=None):
+def list_active_proposals(name=None):
     """Return the proposals in voting period, and the errors of the chains that failed."""
     chains = load_chains()
-    if chain is not None:
-        chains = {chain: get_endpoint(chains, chain)}
-    active, errors = app.fetch_all(chains)
+    selected = chains.values() if name is None else [get_chain(chains, name)]
+    active, errors = app.fetch_all(selected)
     return {
-        "proposals": [summarize(name, p) for name, proposals in active.items() for p in proposals],
-        "errors": {name: describe(error) for name, error in errors.items()},
+        "proposals": [summarize(chain, p) for chain, proposals in active.items() for p in proposals],
+        "errors": {chain.name: describe(error) for chain, error in errors.items()},
     }
 
 
-def get_proposal(chain, proposal_id):
+def get_proposal(name, proposal_id):
     """Return one proposal with its full text and its tally: live while voting, final afterwards."""
-    endpoint = get_endpoint(load_chains(), chain)
+    chain = get_chain(load_chains(), name)
     try:
-        proposal = app.gov_get(endpoint, f"proposals/{proposal_id}")["proposal"]
+        proposal = app.gov_get(chain.rest, f"proposals/{proposal_id}")["proposal"]
         if proposal.get("status") == "PROPOSAL_STATUS_VOTING_PERIOD":
-            tally = app.gov_get(endpoint, f"proposals/{proposal_id}/tally")["tally"]
+            tally = app.gov_get(chain.rest, f"proposals/{proposal_id}/tally")["tally"]
         else:
             tally = proposal.get("final_tally_result")
     except FETCH_ERRORS as e:
         if http_status(e) == 404:
-            raise NotFoundError(f"Proposal {proposal_id} not found on {chain}") from e
-        raise UpstreamError(f"Could not read {chain}: {describe(e)}") from e
+            raise NotFoundError(f"Proposal {proposal_id} not found on {name}") from e
+        raise UpstreamError(f"Could not read {name}: {describe(e)}") from e
     return {
         **summarize(chain, proposal),
         "summary": proposal_summary(proposal),

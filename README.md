@@ -41,20 +41,26 @@ To post in a channel, add the bot as an administrator and use `@channelname` as 
 
 ### Chains
 
-`chains.json` maps each chain to its REST (LCD) endpoint. It covers the live chains of the
-[chain registry](https://github.com/cosmos/chain-registry) that have both a Mintscan page and a
-reliable public endpoint. Add or remove chains as you like:
+`chains.json` lists the chains and their REST (LCD) endpoints. It covers the live chains of the
+[chain registry](https://github.com/cosmos/chain-registry) that have a reliable public endpoint. Add
+or remove chains as you like:
 
 ```
 {
     "cosmos": "https://cosmos-api.polkachu.com",
-    "osmosis": "https://osmosis-api.polkachu.com"
+    "juno": {
+        "rest": "https://juno-rest.publicnode.com",
+        "proposal_url": "https://ezstaking.app/juno/proposals/{id}"
+    }
 }
 ```
 
-- The key is the chain name used by Mintscan in its URLs (`https://www.mintscan.io/<name>`).
-- The default endpoints are public ones, most of them from [Polkachu](https://polkachu.com). You can
-  use your own node, or another one from the chain registry.
+- With only an endpoint, the bot links to Mintscan. The key must then be the name Mintscan uses in
+  its URLs (`https://www.mintscan.io/<name>`).
+- For any other explorer, set `proposal_url`, where `{id}` is replaced by the proposal ID. Without
+  it, or with `null`, proposals are shown without a link.
+- The default endpoints are public ones. You can use your own node, or another one from the chain
+  registry.
 
 ## Run
 

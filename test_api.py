@@ -11,13 +11,16 @@ import requests
 import api
 import app
 
-CHAINS = {"good": "https://good", "bad": "https://bad?key=secret"}
+CHAINS = {
+    "good": app.Chain("good", "https://good", "https://explorer/{id}"),
+    "bad": app.Chain("bad", "https://bad?key=secret", None),
+}
 ACTIVE = {"id": "7", "title": "Fund it", "status": "PROPOSAL_STATUS_VOTING_PERIOD"}
 
 
 def fake_gov_get(endpoint, path, params=None):
     response = requests.Response()
-    if endpoint == CHAINS["bad"]:
+    if endpoint == CHAINS["bad"].rest:
         response.status_code = 403
         raise requests.HTTPError(f"403 for {endpoint}", response=response)
     replies = {
@@ -36,7 +39,7 @@ class ApiTest(unittest.TestCase):
         self.gov_get = mock.Mock(side_effect=fake_gov_get)
         for target, name, fake in (
             (app, "gov_get", self.gov_get),
-            (app, "load_chain_endpoints", lambda _: CHAINS),
+            (app, "load_chains", lambda _: CHAINS),
             (api, "cache", api.Cache()),
             (api.Handler, "log_message", lambda *_: None),
         ):

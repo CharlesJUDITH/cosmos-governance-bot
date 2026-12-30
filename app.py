@@ -5,20 +5,35 @@ import json
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple, Optional
 
 import requests
 
 TIMEOUT = 30  # seconds
-MAX_WORKERS = 16  # Chains queried at the same time
+MAX_WORKERS = 32  # Chains queried at the same time
 TELEGRAM_API = "https://api.telegram.org"
 TELEGRAM_MAX_LENGTH = 4096
 MAX_TITLE_LENGTH = 300
 DEFAULT_CHAINS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chains.json")
 
 
-def load_chain_endpoints(filename):
+class Chain(NamedTuple):
+    name: str
+    rest: str  # REST (LCD) endpoint
+    proposal_url: Optional[str]  # Explorer page of a proposal, with an {id} placeholder
+
+
+def load_chains(filename):
+    """Return the chains by name. A chain given as a plain endpoint uses Mintscan as its explorer."""
     with open(filename, "r", encoding="utf-8") as file:
-        return json.load(file)
+        config = json.load(file)
+    chains = {}
+    for name, value in config.items():
+        if isinstance(value, str):
+            chains[name] = Chain(name, value, f"https://www.mintscan.io/{name}/proposals/{{id}}")
+        else:
+            chains[name] = Chain(name, value["rest"], value.get("proposal_url"))
+    return chains
 
 
 def gov_get(endpoint, path, params=None):
@@ -40,17 +55,17 @@ def fetch_active_governance_proposals(endpoint):
 def fetch_all(chains):
     """Fetch the active proposals of several chains in parallel.
 
-    Return the proposals and the exceptions, both by chain name and in the order of `chains`. One
-    broken chain does not prevent reading the others.
+    Return the proposals and the exceptions, both by chain and in the order of `chains`. One broken
+    chain does not prevent reading the others.
     """
-    def fetch(endpoint):
+    def fetch(chain):
         try:
-            return fetch_active_governance_proposals(endpoint), None
+            return fetch_active_governance_proposals(chain.rest), None
         except (requests.RequestException, ValueError, KeyError) as e:
             return [], e
 
     with ThreadPoolExecutor(MAX_WORKERS) as executor:
-        results = dict(zip(chains, executor.map(fetch, chains.values())))
+        results = dict(zip(chains, executor.map(fetch, chains)))
     active = {chain: proposals for chain, (proposals, _) in results.items() if proposals}
     errors = {chain: error for chain, (_, error) in results.items() if error}
     return active, errors
@@ -78,41 +93,46 @@ def proposal_title(proposal):
     return "No title available"
 
 
-def generate_mintscan_link(chain, proposal_id):
-    return f"https://www.mintscan.io/{chain}/proposals/{proposal_id}"
+def proposal_link(chain, proposal):
+    """Return the explorer page of a proposal, or None if the chain has no known explorer."""
+    if not chain.proposal_url:
+        return None
+    return chain.proposal_url.replace("{id}", str(proposal_id(proposal)))
 
 
 def proposal_details(chain, proposal):
-    """Return the ID, title, voting end and link to show for a proposal."""
+    """Return the ID, title, voting end and link (or None) to show for a proposal."""
     pid = proposal_id(proposal)
     # Titles are written by anyone: drop line breaks and terminal control characters
     title = "".join(c if c.isprintable() else " " for c in proposal_title(proposal)).strip()
     if len(title) > MAX_TITLE_LENGTH:
         title = title[:MAX_TITLE_LENGTH] + "..."
     voting_end = (proposal.get("voting_end_time") or "")[:16].replace("T", " ")
-    return pid, title, f"{voting_end} UTC" if voting_end else "unknown", generate_mintscan_link(chain, pid)
+    return pid, title, f"{voting_end} UTC" if voting_end else "unknown", proposal_link(chain, proposal)
 
 
 def format_terminal(active):
     lines = []
     for chain, proposals in active.items():
-        header = f"{chain.title()} - {len(proposals)} active proposal{'s' if len(proposals) > 1 else ''}"
+        header = f"{chain.name.title()} - {len(proposals)} active proposal{'s' if len(proposals) > 1 else ''}"
         lines += [header, "=" * len(header), ""]
         for proposal in proposals:
             pid, title, voting_end, link = proposal_details(chain, proposal)
-            lines += [f"  #{pid}  {title}", f"  Voting ends: {voting_end}", f"  {link}", ""]
+            lines += [f"  #{pid}  {title}", f"  Voting ends: {voting_end}"]
+            lines += [f"  {link}", ""] if link else [""]
     return "\n".join(lines)
 
 
 def format_slack(active):
     lines = []
     for chain, proposals in active.items():
-        lines.append(f"*Active Governance Proposals for {chain.title()}:*")
+        lines.append(f"*Active Governance Proposals for {chain.name.title()}:*")
         for proposal in proposals:
             pid, title, voting_end, link = proposal_details(chain, proposal)
             # Escaping prevents a title from injecting links or mentions
             title = html.escape(title, quote=False)
-            lines += [f"Proposal ID: {pid}", f"Title: {title}", f"Voting ends: {voting_end}", f"Details: {link}", ""]
+            lines += [f"Proposal ID: {pid}", f"Title: {title}", f"Voting ends: {voting_end}"]
+            lines += [f"Details: {link}", ""] if link else [""]
     return "\n".join(lines)
 
 
@@ -120,11 +140,13 @@ def format_telegram(active):
     """Return a list of HTML messages, split between proposals to fit Telegram's length limit."""
     messages = []
     for chain, proposals in active.items():
-        header = f"<b>Active Governance Proposals for {html.escape(chain.title())}</b>\n\n"
+        header = f"<b>Active Governance Proposals for {html.escape(chain.name.title())}</b>\n\n"
         for proposal in proposals:
             pid, title, voting_end, link = proposal_details(chain, proposal)
-            block = (f'{header}#{pid} <a href="{html.escape(link)}">{html.escape(title)}</a>\n'
-                     f"Voting ends: {voting_end}\n\n")
+            title = html.escape(title)
+            if link:
+                title = f'<a href="{html.escape(link)}">{title}</a>'
+            block = f"{header}#{pid} {title}\nVoting ends: {voting_end}\n\n"
             header = ""
             # Telegram counts UTF-16 code units
             if messages and len((messages[-1] + block).encode("utf-16-le")) // 2 <= TELEGRAM_MAX_LENGTH:
@@ -182,9 +204,9 @@ def main(argv=None):
     if args.telegram and not (token and chat_id):
         parser.error("--telegram needs the TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables")
 
-    active, errors = fetch_all(load_chain_endpoints(args.chains))
+    active, errors = fetch_all(load_chains(args.chains).values())
     for chain, error in errors.items():
-        print(f"Error fetching active proposals for {chain}: {error!r}", file=sys.stderr)
+        print(f"Error fetching active proposals for {chain.name}: {error!r}", file=sys.stderr)
     ok = not errors
 
     if not active:
