@@ -64,7 +64,7 @@ or remove chains as you like:
 
 ## Run
 
-Print the active proposals:
+Print the active proposals, soonest voting deadline first:
 
 `python app.py`
 
@@ -94,7 +94,7 @@ change the address. It needs no Slack webhook.
 
 | Path | Description |
 | --- | --- |
-| `/proposals` | Proposals in voting period on all chains. Chains that failed are listed in `errors` |
+| `/proposals` | Proposals in voting period on all chains, soonest deadline first. Chains that failed are listed in `errors` |
 | `/proposals?chain=cosmos` | The same, on one chain |
 | `/proposals/cosmos/50` | Full text, status and vote tally of one proposal |
 | `/chains` | The chains in `chains.json` |
