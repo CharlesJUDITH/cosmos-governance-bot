@@ -1,7 +1,7 @@
 """Read-only governance queries shared by the MCP server and the HTTP API."""
 import requests
 
-import app
+from . import chains
 
 FETCH_ERRORS = (requests.RequestException, ValueError, KeyError)
 
@@ -15,13 +15,13 @@ class UpstreamError(Exception):
 
 
 def load_chains():
-    return app.load_chains(app.DEFAULT_CHAINS_FILE)
+    return chains.load_chains(chains.DEFAULT_CHAINS_FILE)
 
 
-def get_chain(chains, name):
-    if name not in chains:
-        raise NotFoundError(f"Unknown chain {name!r}. Available chains: {', '.join(chains)}")
-    return chains[name]
+def get_chain(available, name):
+    if name not in available:
+        raise NotFoundError(f"Unknown chain {name!r}. Available chains: {', '.join(available)}")
+    return available[name]
 
 
 def http_status(error):
@@ -38,11 +38,11 @@ def describe(error):
 def summarize(chain, proposal):
     return {
         "chain": chain.name,
-        "id": app.proposal_id(proposal),
-        "title": app.proposal_title(proposal),
+        "id": chains.proposal_id(proposal),
+        "title": chains.proposal_title(proposal),
         "status": proposal.get("status"),
         "voting_end_time": proposal.get("voting_end_time"),
-        "url": app.proposal_link(chain, proposal),
+        "url": chains.proposal_link(chain, proposal),
     }
 
 
@@ -59,9 +59,9 @@ def proposal_summary(proposal):
 
 def list_active_proposals(name=None):
     """Return the proposals in voting period by deadline, and the errors of the chains that failed."""
-    chains = load_chains()
-    selected = chains.values() if name is None else [get_chain(chains, name)]
-    active, errors = app.fetch_all(selected)
+    available = load_chains()
+    selected = available.values() if name is None else [get_chain(available, name)]
+    active, errors = chains.fetch_all(selected)
     return {
         "proposals": [summarize(chain, proposal) for chain, proposal in active],
         "errors": {chain.name: describe(error) for chain, error in errors.items()},
@@ -72,9 +72,9 @@ def get_proposal(name, proposal_id):
     """Return one proposal with its full text and its tally: live while voting, final afterwards."""
     chain = get_chain(load_chains(), name)
     try:
-        proposal = app.gov_get(chain.rest, f"proposals/{proposal_id}")["proposal"]
+        proposal = chains.gov_get(chain.rest, f"proposals/{proposal_id}")["proposal"]
         if proposal.get("status") == "PROPOSAL_STATUS_VOTING_PERIOD":
-            tally = app.gov_get(chain.rest, f"proposals/{proposal_id}/tally")["tally"]
+            tally = chains.gov_get(chain.rest, f"proposals/{proposal_id}/tally")["tally"]
         else:
             tally = proposal.get("final_tally_result")
     except FETCH_ERRORS as e:
