@@ -5,16 +5,22 @@ or Telegram, plus a read-only HTTP API and MCP server over the same data.
 
 ## Files
 
-- `app.py`: the bot, and all the chain access and proposal parsing
-- `queries.py`: read-only queries shared by the API and the MCP server, built on `app.py`
-- `api.py`: HTTP API, standard library only
-- `mcp_server.py`: MCP tools
-- `Dockerfile`: one image for the bot, the API and the MCP server. New modules must be added to it
-  and to `.dockerignore`
+- `cosmos_governance/`: the code
+  - `chains.py`: chains file, chain access and proposal parsing
+  - `formatting.py`: terminal, Slack and Telegram text
+  - `notify.py`: sending to Slack and Telegram
+  - `cli.py`: the bot's command line
+  - `queries.py`: read-only queries shared by the API and the MCP server, built on `chains.py`
+  - `api.py`: HTTP API, standard library only
+  - `mcp_server.py`: MCP tools
+- `app.py`, `api.py`, `mcp_server.py`: launchers only. Cron jobs, Docker and MCP clients run them, so
+  keep their names and options
+- `Dockerfile`: one image for the bot, the API and the MCP server. New files outside
+  `cosmos_governance/` must be added to it and to `.dockerignore`
 - `.github/workflows/tests.yml`: tests and Docker checks
 - `chains.json`: chain name -> REST endpoint, when the name is the one Mintscan uses in its URLs.
   Otherwise, an object with `rest` and `proposal_url` (null without a working explorer). Keep it sorted
-- `test_*.py`: offline tests
+- `tests/`: offline tests
 
 ## Commands
 
@@ -36,7 +42,7 @@ uv run --no-project --with-requirements requirements.txt python app.py
 - Keep the API and the MCP server read-only. Never print to stdout in the MCP server: stdout carries
   the protocol.
 - Do not return endpoint URLs in API or MCP errors: private endpoints may contain an API key.
-- Everything supports Python 3.9+ and only depends on `requests`, except `mcp_server.py`, which needs
+- Everything supports Python 3.9+ and only depends on `requests`, except the MCP server, which needs
   Python 3.11+ and `requirements-mcp.txt`.
 - Tests must not need the network.
 

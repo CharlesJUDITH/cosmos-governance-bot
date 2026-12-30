@@ -8,12 +8,11 @@ except ImportError:
 
 import requests
 
-import app
-import mcp_server
+from cosmos_governance import chains, mcp_server
 
 CHAINS = {
-    "good": app.Chain("good", "https://good", "https://explorer/{id}"),
-    "bad": app.Chain("bad", "https://bad", None),
+    "good": chains.Chain("good", "https://good", "https://explorer/{id}"),
+    "bad": chains.Chain("bad", "https://bad", None),
 }
 ACTIVE = {
     "id": "7",
@@ -50,7 +49,7 @@ def fake_gov_get(endpoint, path, params=None):
 class McpServerTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         for name, fake in (("gov_get", fake_gov_get), ("load_chains", lambda _: CHAINS)):
-            patcher = mock.patch.object(app, name, fake)
+            patcher = mock.patch.object(chains, name, fake)
             patcher.start()
             self.addCleanup(patcher.stop)
 

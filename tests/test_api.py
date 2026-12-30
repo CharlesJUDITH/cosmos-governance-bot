@@ -8,12 +8,11 @@ from unittest import mock
 
 import requests
 
-import api
-import app
+from cosmos_governance import api, chains
 
 CHAINS = {
-    "good": app.Chain("good", "https://good", "https://explorer/{id}"),
-    "bad": app.Chain("bad", "https://bad?key=secret", None),
+    "good": chains.Chain("good", "https://good", "https://explorer/{id}"),
+    "bad": chains.Chain("bad", "https://bad?key=secret", None),
 }
 ACTIVE = {"id": "7", "title": "Fund it", "status": "PROPOSAL_STATUS_VOTING_PERIOD"}
 
@@ -38,8 +37,8 @@ class ApiTest(unittest.TestCase):
     def setUp(self):
         self.gov_get = mock.Mock(side_effect=fake_gov_get)
         for target, name, fake in (
-            (app, "gov_get", self.gov_get),
-            (app, "load_chains", lambda _: CHAINS),
+            (chains, "gov_get", self.gov_get),
+            (chains, "load_chains", lambda _: CHAINS),
             (api, "cache", api.Cache()),
             (api.Handler, "log_message", lambda *_: None),
         ):

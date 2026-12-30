@@ -8,7 +8,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-import app
+from cosmos_governance import cli, notify
 
 
 class FakeServer(BaseHTTPRequestHandler):
@@ -41,64 +41,6 @@ V1 = {"id": "7", "title": "Fund <!channel> & co", "voting_end_time": "2027-01-02
 V1BETA1 = {"proposal_id": "3", "content": {"title": "Old style"}}
 
 
-class TitleTest(unittest.TestCase):
-    def test_all_formats(self):
-        cases = [
-            ({"title": "A"}, "A"),
-            ({"title": "", "messages": [{"content": {"title": "B"}}]}, "B"),
-            ({"content": {"title": "C"}}, "C"),
-            ({"messages": [], "metadata": '{"title": "D"}'}, "D"),
-            ({"messages": [{"content": "not a dict"}], "metadata": "ipfs://x"}, "No title available"),
-            ({"messages": None, "metadata": "[]"}, "No title available"),
-        ]
-        for proposal, expected in cases:
-            with self.subTest(proposal=proposal):
-                self.assertEqual(app.proposal_title(proposal), expected)
-
-
-CHAIN = app.Chain("one", "https://rest", "https://explorer/gov/{id}")
-
-
-class FormatTest(unittest.TestCase):
-    def test_links_are_optional(self):
-        for format_active in (app.format_terminal, app.format_slack, app.format_telegram):
-            with self.subTest(format=format_active.__name__):
-                self.assertIn("https://explorer/gov/7", str(format_active([(CHAIN, V1)])))
-                without = str(format_active([(CHAIN._replace(proposal_url=None), V1)]))
-                self.assertIn("Fund", without)
-                self.assertNotIn("http", without)
-                self.assertNotIn("None", without)
-
-    def test_telegram_messages_fit_the_limit(self):
-        proposals = [{"id": str(i), "title": "\U0001f680&" * 500} for i in range(30)]
-        messages = app.format_telegram([(CHAIN, proposal) for proposal in proposals * 2])
-        self.assertGreater(len(messages), 1)
-        for message in messages:
-            self.assertLessEqual(len(message.encode("utf-16-le")) // 2, 4096)
-            self.assertEqual(message.count("<a "), message.count("</a>"))
-        self.assertEqual("".join(messages).count("<a "), 60)
-
-    def test_titles_cannot_control_the_terminal(self):
-        text = app.format_terminal([(CHAIN, {"id": "1", "title": "a\x1b[2J\nb"})])
-        self.assertIn("#1  a [2J b", text)
-        self.assertNotIn("\x1b", text)
-
-
-class ChainsFileTest(unittest.TestCase):
-    def test_default_file(self):
-        with open(app.DEFAULT_CHAINS_FILE, encoding="utf-8") as file:
-            names = [name for name, _ in json.load(file, object_pairs_hook=list)]
-        self.assertEqual(names, sorted(set(names)))
-        chains = app.load_chains(app.DEFAULT_CHAINS_FILE)
-        self.assertEqual(chains["cosmos"].proposal_url, "https://www.mintscan.io/cosmos/proposals/{id}")
-        for chain in chains.values():
-            with self.subTest(chain=chain.name):
-                self.assertTrue(chain.rest.startswith("https://"))
-                if chain.proposal_url is not None:
-                    self.assertTrue(chain.proposal_url.startswith("https://"))
-                    self.assertIn("{id}", chain.proposal_url)
-
-
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), FakeServer)
@@ -110,7 +52,7 @@ class MainTest(unittest.TestCase):
         FakeServer.posts = []
         FakeServer.slack_status = 200
         FakeServer.telegram_status = 200
-        patcher = mock.patch.object(app, "TELEGRAM_API", self.url)
+        patcher = mock.patch.object(notify, "TELEGRAM_API", self.url)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -127,7 +69,7 @@ class MainTest(unittest.TestCase):
             self.out, self.err = io.StringIO(), io.StringIO()
             with mock.patch.dict(os.environ, env, clear=True), \
                     contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
-                return app.main(["--chains", path, *args])
+                return cli.main(["--chains", path, *args])
 
     def test_sends_v1_and_v1beta1_proposals(self):
         FakeServer.routes = {
@@ -153,30 +95,6 @@ class MainTest(unittest.TestCase):
         self.assertEqual(len(FakeServer.posts), 1)
         for chain in ("html", "down", "missing"):
             self.assertIn(f"proposals for {chain}:", self.err.getvalue())
-
-    def test_chains_are_read_in_parallel(self):
-        barrier = threading.Barrier(5, timeout=10)  # Only passes if all 5 are being read at once
-
-        def fetch(endpoint):
-            barrier.wait()
-            return [{"id": endpoint}]
-
-        chains = [app.Chain(name, name, None) for name in "edcba"]
-        with mock.patch.object(app, "fetch_active_governance_proposals", fetch):
-            active, errors = app.fetch_all(chains)
-        self.assertEqual((active, errors), ([(chain, {"id": chain.name}) for chain in chains], {}))
-
-    def test_proposals_are_sorted_by_deadline_across_chains(self):
-        proposals = {
-            "a": [{"id": "4", "voting_end_time": "2027-01-05T00:00:00Z"}, {"id": "5"}],
-            "b": [{"id": "3", "voting_end_time": "2027-01-02T10:00:00.5Z"},
-                  {"id": "1", "voting_end_time": "2026-12-31T23:00:00Z"}],
-            "c": [{"id": "2", "voting_end_time": "2027-01-02T09:00:00Z"}],
-        }
-        with mock.patch.object(app, "fetch_active_governance_proposals", proposals.get):
-            active, _ = app.fetch_all([app.Chain(name, name, None) for name in proposals])
-        self.assertEqual([(chain.name, p["id"]) for chain, p in active],
-                         [("b", "1"), ("c", "2"), ("b", "3"), ("a", "4"), ("a", "5")])
 
     def test_nothing_is_sent_without_proposals(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}
@@ -223,7 +141,7 @@ class MainTest(unittest.TestCase):
         FakeServer.telegram_status = 401
         self.assertEqual(self.run_main(["good"], "--telegram"), 1)
         self.assertIn("401", self.err.getvalue())
-        with mock.patch.object(app, "TELEGRAM_API", "http://127.0.0.1:1"):
+        with mock.patch.object(notify, "TELEGRAM_API", "http://127.0.0.1:1"):
             self.assertEqual(self.run_main(["good"], "--telegram"), 1)
         self.assertIn("ConnectionError", self.err.getvalue())
         self.assertNotIn("secret", self.err.getvalue() + self.out.getvalue())
