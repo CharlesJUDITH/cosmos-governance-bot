@@ -1,6 +1,7 @@
 # cosmos governance bot
 
-Cosmos governance bot that prints the proposals currently in voting period, or sends them to Slack.
+Cosmos governance bot that prints the proposals currently in voting period, or sends them to Slack or
+Telegram.
 
 ## Installation
 
@@ -23,6 +24,21 @@ and export its URL. It is a secret: do not commit it.
 export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
 ```
 
+### Telegram (optional)
+
+1. Send `/newbot` to [@BotFather](https://t.me/BotFather) and copy the token it gives you. It is a
+   secret: do not commit it.
+2. Send any message to your new bot, or add it to a group and send `/start` there.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` and copy the `id` found under `chat`. Group
+   IDs are negative.
+
+```
+export TELEGRAM_BOT_TOKEN='123456:ABC...'
+export TELEGRAM_CHAT_ID='123456789'
+```
+
+To post in a channel, add the bot as an administrator and use `@channelname` as the chat ID.
+
 ### Chains
 
 `chains.json` maps each chain to its REST (LCD) endpoint:
@@ -44,18 +60,23 @@ Print the active proposals:
 
 `python app.py`
 
-Send them to Slack instead:
+Send them to Slack, Telegram, or both, instead:
 
-`python app.py --slack`
+```
+python app.py --slack
+python app.py --telegram
+python app.py --slack --telegram
+```
 
-Nothing is sent to Slack without `--slack`, even if `SLACK_WEBHOOK_URL` is set. Each run sends all the active proposals, and nothing if there are none. To get a daily summary at
+Nothing is sent without these options, even if the environment variables are set. Each run sends all
+the active proposals, and nothing if there are none. To get a daily summary at
 9:00, use cron:
 
 ```
 0 9 * * * SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...' /path/to/.venv/bin/python /path/to/app.py --slack
 ```
 
-The exit code is 1 if a chain could not be read or if Slack refused the message. The other chains
+The exit code is 1 if a chain could not be read or if a message could not be sent. The other chains
 are still reported when one fails.
 
 ## HTTP API
@@ -85,6 +106,7 @@ docker build -t cosmos-governance-bot .
 # Bot, once
 docker run --rm cosmos-governance-bot
 docker run --rm -e SLACK_WEBHOOK_URL cosmos-governance-bot app.py --slack
+docker run --rm -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID cosmos-governance-bot app.py --telegram
 
 # HTTP API, on http://localhost:8000
 docker run --rm -p 127.0.0.1:8000:8000 cosmos-governance-bot api.py --host 0.0.0.0

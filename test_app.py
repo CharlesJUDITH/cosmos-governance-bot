@@ -12,11 +12,12 @@ import app
 
 
 class FakeServer(BaseHTTPRequestHandler):
-    """Plays both the chains' REST APIs and the Slack webhook."""
+    """Plays the chains' REST APIs, the Slack webhook and the Telegram API."""
 
     routes = {}
     slack_status = 200
-    posts = []
+    telegram_status = 200
+    posts = []  # (path, JSON body)
 
     def reply(self, status, body):
         self.send_response(status)
@@ -29,8 +30,8 @@ class FakeServer(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        self.posts.append(json.loads(body))
-        self.reply(self.slack_status, "ok")
+        self.posts.append((self.path, json.loads(body)))
+        self.reply(self.slack_status if self.path == "/slack" else self.telegram_status, "ok")
 
     def log_message(self, *args):
         pass
@@ -55,6 +56,22 @@ class TitleTest(unittest.TestCase):
                 self.assertEqual(app.proposal_title(proposal), expected)
 
 
+class FormatTest(unittest.TestCase):
+    def test_telegram_messages_fit_the_limit(self):
+        proposals = [{"id": str(i), "title": "\U0001f680&" * 500} for i in range(30)]
+        messages = app.format_telegram({"one": proposals, "two": proposals})
+        self.assertGreater(len(messages), 1)
+        for message in messages:
+            self.assertLessEqual(len(message.encode("utf-16-le")) // 2, 4096)
+            self.assertEqual(message.count("<a "), message.count("</a>"))
+        self.assertEqual("".join(messages).count("<a "), 60)
+
+    def test_titles_cannot_control_the_terminal(self):
+        text = app.format_terminal({"one": [{"id": "1", "title": "a\x1b[2J\nb"}]})
+        self.assertIn("#1  a [2J b", text)
+        self.assertNotIn("\x1b", text)
+
+
 class MainTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), FakeServer)
@@ -65,13 +82,21 @@ class MainTest(unittest.TestCase):
         FakeServer.routes = {}
         FakeServer.posts = []
         FakeServer.slack_status = 200
+        FakeServer.telegram_status = 200
+        patcher = mock.patch.object(app, "TELEGRAM_API", self.url)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_main(self, chains, *args, webhook=True):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "chains.json")
             with open(path, "w", encoding="utf-8") as file:
                 json.dump({chain: f"{self.url}/{chain}" for chain in chains}, file)
-            env = {"SLACK_WEBHOOK_URL": f"{self.url}/slack"} if webhook else {}
+            env = {
+                "SLACK_WEBHOOK_URL": f"{self.url}/slack",
+                "TELEGRAM_BOT_TOKEN": "123:secret",
+                "TELEGRAM_CHAT_ID": "-100",
+            } if webhook else {}
             self.out, self.err = io.StringIO(), io.StringIO()
             with mock.patch.dict(os.environ, env, clear=True), \
                     contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
@@ -84,7 +109,7 @@ class MainTest(unittest.TestCase):
         }
         self.assertEqual(self.run_main(["new", "old"], "--slack"), 0)
         self.assertEqual(len(FakeServer.posts), 1)
-        text = FakeServer.posts[0]["text"]
+        text = FakeServer.posts[0][1]["text"]
         self.assertIn("Title: Fund &lt;!channel&gt; &amp; co", text)
         self.assertIn("Voting ends: 2027-01-02 14:33 UTC", text)
         self.assertIn("https://www.mintscan.io/new/proposals/7", text)
@@ -118,12 +143,39 @@ class MainTest(unittest.TestCase):
         for webhook in (True, False):  # Setting the webhook is not enough to send to Slack
             with self.subTest(webhook=webhook):
                 self.assertEqual(self.run_main(["good"], webhook=webhook), 0)
-                self.assertIn("Proposal ID: 7", self.out.getvalue())
+                self.assertIn("#7  Fund <!channel> & co", self.out.getvalue())
                 self.assertEqual(FakeServer.posts, [])
 
-    def test_slack_needs_the_webhook(self):
-        with self.assertRaises(SystemExit):
-            self.run_main([], "--slack", webhook=False)
+    def test_notifications_need_their_settings(self):
+        for option in ("--slack", "--telegram"):
+            with self.subTest(option=option), self.assertRaises(SystemExit):
+                self.run_main([], option, webhook=False)
+
+    def test_telegram(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        self.assertEqual(self.run_main(["good"], "--telegram"), 0)
+        [(path, body)] = FakeServer.posts
+        self.assertEqual(path, "/bot123:secret/sendMessage")
+        self.assertEqual((body["chat_id"], body["parse_mode"]), ("-100", "HTML"))
+        self.assertIn('<a href="https://www.mintscan.io/good/proposals/7">Fund &lt;!channel&gt; &amp; co</a>',
+                      body["text"])
+
+    def test_one_failed_notification_does_not_block_the_other(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        FakeServer.slack_status = 500
+        self.assertEqual(self.run_main(["good"], "--slack", "--telegram"), 1)
+        self.assertEqual(len(FakeServer.posts), 2)
+        self.assertIn("Sent the active proposals to Telegram", self.out.getvalue())
+
+    def test_telegram_errors_do_not_leak_the_token(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        FakeServer.telegram_status = 401
+        self.assertEqual(self.run_main(["good"], "--telegram"), 1)
+        self.assertIn("401", self.err.getvalue())
+        with mock.patch.object(app, "TELEGRAM_API", "http://127.0.0.1:1"):
+            self.assertEqual(self.run_main(["good"], "--telegram"), 1)
+        self.assertIn("ConnectionError", self.err.getvalue())
+        self.assertNotIn("secret", self.err.getvalue() + self.out.getvalue())
 
 
 if __name__ == "__main__":
