@@ -127,6 +127,19 @@ class MainTest(unittest.TestCase):
         for chain in ("html", "down", "missing"):
             self.assertIn(f"proposals for {chain}:", self.err.getvalue())
 
+    def test_chains_are_read_in_parallel_and_kept_in_order(self):
+        barrier = threading.Barrier(5, timeout=10)  # Only passes if all 5 are being read at once
+
+        def fetch(endpoint):
+            barrier.wait()
+            return [{"id": endpoint}]
+
+        chains = {name: name for name in "edcba"}
+        with mock.patch.object(app, "fetch_active_governance_proposals", fetch):
+            active, errors = app.fetch_all(chains)
+        self.assertEqual(list(active), list("edcba"))
+        self.assertEqual((active["c"], errors), ([{"id": "c"}], {}))
+
     def test_nothing_is_sent_without_proposals(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}
         self.assertEqual(self.run_main(["good"], "--slack"), 0)

@@ -1,6 +1,4 @@
 """Read-only governance queries shared by the MCP server and the HTTP API."""
-from concurrent.futures import ThreadPoolExecutor
-
 import requests
 
 import app
@@ -65,19 +63,10 @@ def list_active_proposals(chain=None):
     chains = load_chains()
     if chain is not None:
         chains = {chain: get_endpoint(chains, chain)}
-
-    def fetch(item):
-        name, endpoint = item
-        try:
-            return [summarize(name, p) for p in app.fetch_active_governance_proposals(endpoint)], None
-        except FETCH_ERRORS as e:
-            return [], describe(e)
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        results = dict(zip(chains, executor.map(fetch, chains.items())))
+    active, errors = app.fetch_all(chains)
     return {
-        "proposals": [p for proposals, _ in results.values() for p in proposals],
-        "errors": {name: error for name, (_, error) in results.items() if error},
+        "proposals": [summarize(name, p) for name, proposals in active.items() for p in proposals],
+        "errors": {name: describe(error) for name, error in errors.items()},
     }
 
 
