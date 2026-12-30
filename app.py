@@ -1,4 +1,4 @@
-"""Send the Cosmos governance proposals currently in voting period to Slack."""
+"""Print the Cosmos governance proposals currently in voting period, or send them to Slack."""
 import argparse
 import json
 import os
@@ -85,12 +85,12 @@ def post_to_slack(webhook_url, message):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chains", default=DEFAULT_CHAINS_FILE, help="path to the chains file")
-    parser.add_argument("--dry-run", action="store_true", help="print the message instead of sending it")
+    parser.add_argument("--slack", action="store_true", help="send the message to Slack instead of printing it")
     args = parser.parse_args(argv)
 
     webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
-    if not webhook_url and not args.dry_run:
-        parser.error("set the SLACK_WEBHOOK_URL environment variable, or use --dry-run")
+    if args.slack and not webhook_url:
+        parser.error("--slack needs the SLACK_WEBHOOK_URL environment variable")
 
     messages = []
     failed = False
@@ -106,7 +106,7 @@ def main(argv=None):
 
     if not messages:
         print("No active proposals found.")  # Slack rejects empty messages
-    elif args.dry_run:
+    elif not args.slack:
         print("\n".join(messages))
     else:
         try:

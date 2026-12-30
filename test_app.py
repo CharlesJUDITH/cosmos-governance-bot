@@ -82,7 +82,7 @@ class MainTest(unittest.TestCase):
             "/new/cosmos/gov/v1/proposals": (200, {"proposals": [V1]}),
             "/old/cosmos/gov/v1beta1/proposals": (200, {"proposals": [V1BETA1]}),
         }
-        self.assertEqual(self.run_main(["new", "old"]), 0)
+        self.assertEqual(self.run_main(["new", "old"], "--slack"), 0)
         self.assertEqual(len(FakeServer.posts), 1)
         text = FakeServer.posts[0]["text"]
         self.assertIn("Title: Fund &lt;!channel&gt; &amp; co", text)
@@ -97,31 +97,33 @@ class MainTest(unittest.TestCase):
             "/down/cosmos/gov/v1/proposals": (500, "{}"),
             "/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]}),
         }
-        self.assertEqual(self.run_main(["html", "down", "missing", "good"]), 1)
+        self.assertEqual(self.run_main(["html", "down", "missing", "good"], "--slack"), 1)
         self.assertEqual(len(FakeServer.posts), 1)
         for chain in ("html", "down", "missing"):
             self.assertIn(f"proposals for {chain}:", self.err.getvalue())
 
     def test_nothing_is_sent_without_proposals(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}
-        self.assertEqual(self.run_main(["good"]), 0)
+        self.assertEqual(self.run_main(["good"], "--slack"), 0)
         self.assertEqual(FakeServer.posts, [])
 
     def test_slack_error(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
         FakeServer.slack_status = 403
-        self.assertEqual(self.run_main(["good"]), 1)
+        self.assertEqual(self.run_main(["good"], "--slack"), 1)
         self.assertIn("403", self.err.getvalue())
 
-    def test_dry_run_needs_no_webhook(self):
+    def test_prints_by_default(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
-        self.assertEqual(self.run_main(["good"], "--dry-run", webhook=False), 0)
-        self.assertIn("Proposal ID: 7", self.out.getvalue())
-        self.assertEqual(FakeServer.posts, [])
+        for webhook in (True, False):  # Setting the webhook is not enough to send to Slack
+            with self.subTest(webhook=webhook):
+                self.assertEqual(self.run_main(["good"], webhook=webhook), 0)
+                self.assertIn("Proposal ID: 7", self.out.getvalue())
+                self.assertEqual(FakeServer.posts, [])
 
-    def test_webhook_is_required(self):
+    def test_slack_needs_the_webhook(self):
         with self.assertRaises(SystemExit):
-            self.run_main([], webhook=False)
+            self.run_main([], "--slack", webhook=False)
 
 
 if __name__ == "__main__":
