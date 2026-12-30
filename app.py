@@ -1,59 +1,122 @@
-import requests
+"""Send the Cosmos governance proposals currently in voting period to Slack."""
+import argparse
 import json
+import os
+import sys
 
-SLACK_WEBHOOK_URL = 'https://hooks.slack.com/services/addyourslackwebhookhere'
+import requests
+
+TIMEOUT = 30  # seconds
+DEFAULT_CHAINS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chains.json")
+
 
 def load_chain_endpoints(filename):
-    with open(filename, 'r') as file:
+    with open(filename, "r", encoding="utf-8") as file:
         return json.load(file)
 
-def fetch_active_governance_proposals(chain, endpoint):
-    url = f"{endpoint}/cosmos/gov/v1beta1/proposals?proposal_status=2"
-    try:
-        response = requests.get(url)
-        if response.status_code == 404:  # Skip if endpoint not found
-            return None
-        response.raise_for_status()
-        data = response.json()
-        return data.get("proposals", [])
-    except requests.RequestException as e:
-        print(f"Error fetching active proposals for {chain}: {e}")
-        return None
 
-def post_to_slack(message):
-    payload = {'text': message}
-    response = requests.post(SLACK_WEBHOOK_URL, data=json.dumps(payload),
-                             headers={'Content-Type': 'application/json'})
-    if response.status_code != 200:
-        raise ValueError(f"Request to Slack returned an error {response.status_code}, the response is:\n{response.text}")
+def fetch_active_governance_proposals(endpoint):
+    """Return the proposals in voting period, raising on any HTTP or JSON error."""
+    base_url = f"{endpoint.rstrip('/')}/cosmos/gov"
+    params = {"proposal_status": "2"}  # PROPOSAL_STATUS_VOTING_PERIOD
+    response = requests.get(f"{base_url}/v1/proposals", params=params, timeout=TIMEOUT)
+    if response.status_code in (404, 501):  # Chain older than Cosmos SDK 0.46
+        response = requests.get(f"{base_url}/v1beta1/proposals", params=params, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()["proposals"]
+
+
+def proposal_id(proposal):
+    return proposal.get("id") or proposal["proposal_id"]  # v1 or v1beta1
+
+
+def proposal_title(proposal):
+    """Find the title, which moved around between Cosmos SDK versions."""
+    if proposal.get("title"):  # v1, SDK 0.47+
+        return proposal["title"]
+    # Legacy content: wrapped in a message in v1, at the top level in v1beta1
+    for item in [proposal, *(proposal.get("messages") or [])]:
+        content = item.get("content")
+        if isinstance(content, dict) and content.get("title"):
+            return content["title"]
+    try:  # v1, SDK 0.46: the title is only in the metadata, when it is inline JSON
+        metadata = json.loads(proposal.get("metadata") or "")
+    except ValueError:
+        metadata = None
+    if isinstance(metadata, dict) and metadata.get("title"):
+        return str(metadata["title"])
+    return "No title available"
+
+
+def escape_slack(text):
+    """Escape Slack control characters, so a title cannot inject links or mentions."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
 
 def generate_mintscan_link(chain, proposal_id):
-    mintscan_chain_name = chain
-    return f"https://www.mintscan.io/{mintscan_chain_name}/proposals/{proposal_id}"
+    return f"https://www.mintscan.io/{chain}/proposals/{proposal_id}"
 
-# Not yet used
-def generate_pingpub_link(chain, proposal_id):
-    pingpub_chain_name = chain
-    return f"https://ping.pub/{mintscan_chain_name}/gov/{proposal_id}"
 
-def main():
-    chain_endpoints = load_chain_endpoints("chains.json")
+def format_message(chain, proposals):
+    lines = [f"*Active Governance Proposals for {chain.title()}:*"]
+    for proposal in proposals:
+        pid = proposal_id(proposal)
+        lines.append(f"Proposal ID: {pid}")
+        lines.append(f"Title: {escape_slack(proposal_title(proposal))}")
+        voting_end = proposal.get("voting_end_time")
+        if voting_end:
+            lines.append(f"Voting ends: {voting_end[:16].replace('T', ' ')} UTC")
+        lines.append(f"Details: {generate_mintscan_link(chain, pid)}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def post_to_slack(webhook_url, message):
+    response = requests.post(webhook_url, json={"text": message}, timeout=TIMEOUT)
+    if response.status_code != 200:
+        raise RuntimeError(f"Slack returned an error {response.status_code}: {response.text}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chains", default=DEFAULT_CHAINS_FILE, help="path to the chains file")
+    parser.add_argument("--dry-run", action="store_true", help="print the message instead of sending it")
+    args = parser.parse_args(argv)
+
+    webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
+    if not webhook_url and not args.dry_run:
+        parser.error("set the SLACK_WEBHOOK_URL environment variable, or use --dry-run")
+
     messages = []
+    failed = False
+    for chain, endpoint in load_chain_endpoints(args.chains).items():
+        try:
+            proposals = fetch_active_governance_proposals(endpoint)
+            if proposals:
+                messages.append(format_message(chain, proposals))
+        except (requests.RequestException, ValueError, KeyError) as e:
+            # One broken chain must not prevent reporting the others
+            print(f"Error fetching active proposals for {chain}: {e!r}", file=sys.stderr)
+            failed = True
 
-    for chain, endpoint in chain_endpoints.items():
-        proposals = fetch_active_governance_proposals(chain, endpoint)
-        if proposals:
-            message = f"*Active Governance Proposals for {chain.title()}:*\n"
-            for proposal in proposals:
-                title = proposal['content'].get('title', 'No title available')
-                mintscan_link = generate_mintscan_link(chain, proposal['proposal_id'])
-                message += f" Proposal ID: {proposal['proposal_id']}\n Title: {title}\n Details: {mintscan_link}\n"
-            messages.append(message)
+    if not messages:
+        print("No active proposals found.")  # Slack rejects empty messages
+    elif args.dry_run:
+        print("\n".join(messages))
+    else:
+        try:
+            post_to_slack(webhook_url, "\n".join(messages))
+        except requests.RequestException as e:
+            # The exception text contains the webhook URL, which is a secret
+            print(f"Error posting to Slack: {type(e).__name__}", file=sys.stderr)
+            return 1
+        except RuntimeError as e:
+            print(f"Error posting to Slack: {e}", file=sys.stderr)
+            return 1
+        print(f"Sent active proposals for {len(messages)} chain(s) to Slack.")
 
-    # Combine all messages and send to Slack
-    full_message = "\n".join(messages)
-    post_to_slack(full_message)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

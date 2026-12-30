@@ -1,0 +1,128 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
+
+import app
+
+
+class FakeServer(BaseHTTPRequestHandler):
+    """Plays both the chains' REST APIs and the Slack webhook."""
+
+    routes = {}
+    slack_status = 200
+    posts = []
+
+    def reply(self, status, body):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        status, body = self.routes.get(self.path.split("?")[0], (404, "{}"))
+        self.reply(status, body if isinstance(body, str) else json.dumps(body))
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        self.posts.append(json.loads(body))
+        self.reply(self.slack_status, "ok")
+
+    def log_message(self, *args):
+        pass
+
+
+V1 = {"id": "7", "title": "Fund <!channel> & co", "voting_end_time": "2027-01-02T14:33:54.8Z"}
+V1BETA1 = {"proposal_id": "3", "content": {"title": "Old style"}}
+
+
+class TitleTest(unittest.TestCase):
+    def test_all_formats(self):
+        cases = [
+            ({"title": "A"}, "A"),
+            ({"title": "", "messages": [{"content": {"title": "B"}}]}, "B"),
+            ({"content": {"title": "C"}}, "C"),
+            ({"messages": [], "metadata": '{"title": "D"}'}, "D"),
+            ({"messages": [{"content": "not a dict"}], "metadata": "ipfs://x"}, "No title available"),
+            ({"messages": None, "metadata": "[]"}, "No title available"),
+        ]
+        for proposal, expected in cases:
+            with self.subTest(proposal=proposal):
+                self.assertEqual(app.proposal_title(proposal), expected)
+
+
+class MainTest(unittest.TestCase):
+    def setUp(self):
+        self.server = HTTPServer(("127.0.0.1", 0), FakeServer)
+        self.addCleanup(self.server.server_close)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        FakeServer.routes = {}
+        FakeServer.posts = []
+        FakeServer.slack_status = 200
+
+    def run_main(self, chains, *args, webhook=True):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "chains.json")
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump({chain: f"{self.url}/{chain}" for chain in chains}, file)
+            env = {"SLACK_WEBHOOK_URL": f"{self.url}/slack"} if webhook else {}
+            self.out, self.err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+                return app.main(["--chains", path, *args])
+
+    def test_sends_v1_and_v1beta1_proposals(self):
+        FakeServer.routes = {
+            "/new/cosmos/gov/v1/proposals": (200, {"proposals": [V1]}),
+            "/old/cosmos/gov/v1beta1/proposals": (200, {"proposals": [V1BETA1]}),
+        }
+        self.assertEqual(self.run_main(["new", "old"]), 0)
+        self.assertEqual(len(FakeServer.posts), 1)
+        text = FakeServer.posts[0]["text"]
+        self.assertIn("Title: Fund &lt;!channel&gt; &amp; co", text)
+        self.assertIn("Voting ends: 2027-01-02 14:33 UTC", text)
+        self.assertIn("https://www.mintscan.io/new/proposals/7", text)
+        self.assertIn("Title: Old style", text)
+        self.assertIn("https://www.mintscan.io/old/proposals/3", text)
+
+    def test_broken_chains_do_not_block_the_others(self):
+        FakeServer.routes = {
+            "/html/cosmos/gov/v1/proposals": (200, "<html>"),
+            "/down/cosmos/gov/v1/proposals": (500, "{}"),
+            "/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]}),
+        }
+        self.assertEqual(self.run_main(["html", "down", "missing", "good"]), 1)
+        self.assertEqual(len(FakeServer.posts), 1)
+        for chain in ("html", "down", "missing"):
+            self.assertIn(f"proposals for {chain}:", self.err.getvalue())
+
+    def test_nothing_is_sent_without_proposals(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}
+        self.assertEqual(self.run_main(["good"]), 0)
+        self.assertEqual(FakeServer.posts, [])
+
+    def test_slack_error(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        FakeServer.slack_status = 403
+        self.assertEqual(self.run_main(["good"]), 1)
+        self.assertIn("403", self.err.getvalue())
+
+    def test_dry_run_needs_no_webhook(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        self.assertEqual(self.run_main(["good"], "--dry-run", webhook=False), 0)
+        self.assertIn("Proposal ID: 7", self.out.getvalue())
+        self.assertEqual(FakeServer.posts, [])
+
+    def test_webhook_is_required(self):
+        with self.assertRaises(SystemExit):
+            self.run_main([], webhook=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
