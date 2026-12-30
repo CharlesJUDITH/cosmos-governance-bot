@@ -1,6 +1,6 @@
 # cosmos governance bot
 
-Cosmos governance bot that sends the proposals currently in voting period to Slack.
+Cosmos governance bot that prints the proposals currently in voting period, or sends them to Slack.
 
 ## Installation
 
@@ -14,9 +14,9 @@ pip install -r requirements.txt
 
 ## Configuration
 
-### Slack
+### Slack (optional)
 
-Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
+Only needed to send the proposals to Slack. Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
 and export its URL. It is a secret: do not commit it.
 
 ```
@@ -40,19 +40,19 @@ export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
 
 ## Run
 
-Print the message without sending it (no webhook needed):
-
-`python app.py --dry-run`
-
-Send it to Slack:
+Print the active proposals:
 
 `python app.py`
 
-Each run sends all the active proposals, and nothing if there are none. To get a daily summary at
+Send them to Slack instead:
+
+`python app.py --slack`
+
+Nothing is sent to Slack without `--slack`, even if `SLACK_WEBHOOK_URL` is set. Each run sends all the active proposals, and nothing if there are none. To get a daily summary at
 9:00, use cron:
 
 ```
-0 9 * * * SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...' /path/to/.venv/bin/python /path/to/app.py
+0 9 * * * SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...' /path/to/.venv/bin/python /path/to/app.py --slack
 ```
 
 The exit code is 1 if a chain could not be read or if Slack refused the message. The other chains
@@ -83,8 +83,8 @@ The same image runs the bot, the API and the MCP server:
 docker build -t cosmos-governance-bot .
 
 # Bot, once
-docker run --rm -e SLACK_WEBHOOK_URL cosmos-governance-bot
-docker run --rm cosmos-governance-bot app.py --dry-run
+docker run --rm cosmos-governance-bot
+docker run --rm -e SLACK_WEBHOOK_URL cosmos-governance-bot app.py --slack
 
 # HTTP API, on http://localhost:8000
 docker run --rm -p 127.0.0.1:8000:8000 cosmos-governance-bot api.py --host 0.0.0.0
