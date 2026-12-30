@@ -63,15 +63,15 @@ class FormatTest(unittest.TestCase):
     def test_links_are_optional(self):
         for format_active in (app.format_terminal, app.format_slack, app.format_telegram):
             with self.subTest(format=format_active.__name__):
-                self.assertIn("https://explorer/gov/7", str(format_active({CHAIN: [V1]})))
-                without = str(format_active({CHAIN._replace(proposal_url=None): [V1]}))
+                self.assertIn("https://explorer/gov/7", str(format_active([(CHAIN, V1)])))
+                without = str(format_active([(CHAIN._replace(proposal_url=None), V1)]))
                 self.assertIn("Fund", without)
                 self.assertNotIn("http", without)
                 self.assertNotIn("None", without)
 
     def test_telegram_messages_fit_the_limit(self):
         proposals = [{"id": str(i), "title": "\U0001f680&" * 500} for i in range(30)]
-        messages = app.format_telegram({CHAIN: proposals, CHAIN._replace(name="two"): proposals})
+        messages = app.format_telegram([(CHAIN, proposal) for proposal in proposals * 2])
         self.assertGreater(len(messages), 1)
         for message in messages:
             self.assertLessEqual(len(message.encode("utf-16-le")) // 2, 4096)
@@ -79,7 +79,7 @@ class FormatTest(unittest.TestCase):
         self.assertEqual("".join(messages).count("<a "), 60)
 
     def test_titles_cannot_control_the_terminal(self):
-        text = app.format_terminal({CHAIN: [{"id": "1", "title": "a\x1b[2J\nb"}]})
+        text = app.format_terminal([(CHAIN, {"id": "1", "title": "a\x1b[2J\nb"})])
         self.assertIn("#1  a [2J b", text)
         self.assertNotIn("\x1b", text)
 
@@ -137,10 +137,10 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.run_main(["new", "old"], "--slack"), 0)
         self.assertEqual(len(FakeServer.posts), 1)
         text = FakeServer.posts[0][1]["text"]
-        self.assertIn("Title: Fund &lt;!channel&gt; &amp; co", text)
+        self.assertIn("*New* #7: Fund &lt;!channel&gt; &amp; co", text)
         self.assertIn("Voting ends: 2027-01-02 14:33 UTC", text)
         self.assertIn("https://www.mintscan.io/new/proposals/7", text)
-        self.assertIn("Title: Old style", text)
+        self.assertIn("*Old* #3: Old style", text)
         self.assertIn("https://www.mintscan.io/old/proposals/3", text)
 
     def test_broken_chains_do_not_block_the_others(self):
@@ -154,7 +154,7 @@ class MainTest(unittest.TestCase):
         for chain in ("html", "down", "missing"):
             self.assertIn(f"proposals for {chain}:", self.err.getvalue())
 
-    def test_chains_are_read_in_parallel_and_kept_in_order(self):
+    def test_chains_are_read_in_parallel(self):
         barrier = threading.Barrier(5, timeout=10)  # Only passes if all 5 are being read at once
 
         def fetch(endpoint):
@@ -164,8 +164,19 @@ class MainTest(unittest.TestCase):
         chains = [app.Chain(name, name, None) for name in "edcba"]
         with mock.patch.object(app, "fetch_active_governance_proposals", fetch):
             active, errors = app.fetch_all(chains)
-        self.assertEqual(active, {chain: [{"id": chain.name}] for chain in chains})
-        self.assertEqual((list(active), errors), (chains, {}))
+        self.assertEqual((active, errors), ([(chain, {"id": chain.name}) for chain in chains], {}))
+
+    def test_proposals_are_sorted_by_deadline_across_chains(self):
+        proposals = {
+            "a": [{"id": "4", "voting_end_time": "2027-01-05T00:00:00Z"}, {"id": "5"}],
+            "b": [{"id": "3", "voting_end_time": "2027-01-02T10:00:00.5Z"},
+                  {"id": "1", "voting_end_time": "2026-12-31T23:00:00Z"}],
+            "c": [{"id": "2", "voting_end_time": "2027-01-02T09:00:00Z"}],
+        }
+        with mock.patch.object(app, "fetch_active_governance_proposals", proposals.get):
+            active, _ = app.fetch_all([app.Chain(name, name, None) for name in proposals])
+        self.assertEqual([(chain.name, p["id"]) for chain, p in active],
+                         [("b", "1"), ("c", "2"), ("b", "3"), ("a", "4"), ("a", "5")])
 
     def test_nothing_is_sent_without_proposals(self):
         FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": []})}

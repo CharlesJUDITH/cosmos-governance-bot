@@ -58,12 +58,12 @@ def proposal_summary(proposal):
 
 
 def list_active_proposals(name=None):
-    """Return the proposals in voting period, and the errors of the chains that failed."""
+    """Return the proposals in voting period by deadline, and the errors of the chains that failed."""
     chains = load_chains()
     selected = chains.values() if name is None else [get_chain(chains, name)]
     active, errors = app.fetch_all(selected)
     return {
-        "proposals": [summarize(chain, p) for chain, proposals in active.items() for p in proposals],
+        "proposals": [summarize(chain, proposal) for chain, proposal in active],
         "errors": {chain.name: describe(error) for chain, error in errors.items()},
     }
 

@@ -55,8 +55,8 @@ def fetch_active_governance_proposals(endpoint):
 def fetch_all(chains):
     """Fetch the active proposals of several chains in parallel.
 
-    Return the proposals and the exceptions, both by chain and in the order of `chains`. One broken
-    chain does not prevent reading the others.
+    Return a list of (chain, proposal) sorted by voting deadline, and the exceptions by chain. One
+    broken chain does not prevent reading the others.
     """
     def fetch(chain):
         try:
@@ -66,7 +66,8 @@ def fetch_all(chains):
 
     with ThreadPoolExecutor(MAX_WORKERS) as executor:
         results = dict(zip(chains, executor.map(fetch, chains)))
-    active = {chain: proposals for chain, (proposals, _) in results.items() if proposals}
+    active = [(chain, p) for chain, (proposals, _) in results.items() for p in proposals]
+    active.sort(key=lambda item: item[1].get("voting_end_time") or "9999")  # Unknown deadlines last
     errors = {chain: error for chain, (_, error) in results.items() if error}
     return active, errors
 
@@ -112,47 +113,40 @@ def proposal_details(chain, proposal):
 
 
 def format_terminal(active):
-    lines = []
-    for chain, proposals in active.items():
-        header = f"{chain.name.title()} - {len(proposals)} active proposal{'s' if len(proposals) > 1 else ''}"
-        lines += [header, "=" * len(header), ""]
-        for proposal in proposals:
-            pid, title, voting_end, link = proposal_details(chain, proposal)
-            lines += [f"  #{pid}  {title}", f"  Voting ends: {voting_end}"]
-            lines += [f"  {link}", ""] if link else [""]
+    header = f"{len(active)} active proposal{'s' if len(active) > 1 else ''}, by voting deadline"
+    lines = [header, "=" * len(header), ""]
+    for chain, proposal in active:
+        pid, title, voting_end, link = proposal_details(chain, proposal)
+        lines += [f"  {chain.name.title()} #{pid}  {title}", f"  Voting ends: {voting_end}"]
+        lines += [f"  {link}", ""] if link else [""]
     return "\n".join(lines)
 
 
 def format_slack(active):
-    lines = []
-    for chain, proposals in active.items():
-        lines.append(f"*Active Governance Proposals for {chain.name.title()}:*")
-        for proposal in proposals:
-            pid, title, voting_end, link = proposal_details(chain, proposal)
-            # Escaping prevents a title from injecting links or mentions
-            title = html.escape(title, quote=False)
-            lines += [f"Proposal ID: {pid}", f"Title: {title}", f"Voting ends: {voting_end}"]
-            lines += [f"Details: {link}", ""] if link else [""]
+    lines = ["*Active Governance Proposals, by voting deadline:*", ""]
+    for chain, proposal in active:
+        pid, title, voting_end, link = proposal_details(chain, proposal)
+        # Escaping prevents a title from injecting links or mentions
+        title = html.escape(title, quote=False)
+        lines += [f"*{chain.name.title()}* #{pid}: {title}", f"Voting ends: {voting_end}"]
+        lines += [f"Details: {link}", ""] if link else [""]
     return "\n".join(lines)
 
 
 def format_telegram(active):
     """Return a list of HTML messages, split between proposals to fit Telegram's length limit."""
-    messages = []
-    for chain, proposals in active.items():
-        header = f"<b>Active Governance Proposals for {html.escape(chain.name.title())}</b>\n\n"
-        for proposal in proposals:
-            pid, title, voting_end, link = proposal_details(chain, proposal)
-            title = html.escape(title)
-            if link:
-                title = f'<a href="{html.escape(link)}">{title}</a>'
-            block = f"{header}#{pid} {title}\nVoting ends: {voting_end}\n\n"
-            header = ""
-            # Telegram counts UTF-16 code units
-            if messages and len((messages[-1] + block).encode("utf-16-le")) // 2 <= TELEGRAM_MAX_LENGTH:
-                messages[-1] += block
-            else:
-                messages.append(block)
+    messages = ["<b>Active Governance Proposals, by voting deadline</b>\n\n"]
+    for chain, proposal in active:
+        pid, title, voting_end, link = proposal_details(chain, proposal)
+        title = html.escape(title)
+        if link:
+            title = f'<a href="{html.escape(link)}">{title}</a>'
+        block = f"<b>{html.escape(chain.name.title())}</b> #{pid} {title}\nVoting ends: {voting_end}\n\n"
+        # Telegram counts UTF-16 code units
+        if len((messages[-1] + block).encode("utf-16-le")) // 2 <= TELEGRAM_MAX_LENGTH:
+            messages[-1] += block
+        else:
+            messages.append(block)
     return messages
 
 

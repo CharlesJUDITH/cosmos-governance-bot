@@ -29,7 +29,7 @@ def list_chains() -> list[str]:
 def list_active_proposals(
     chain: Annotated[str | None, Field(description="Chain name; omit to query all chains")] = None,
 ) -> dict[str, Any]:
-    """List the proposals currently in voting period.
+    """List the proposals currently in voting period, soonest deadline first.
 
     Chains that could not be read are listed in `errors`: their proposals are unknown, not absent.
     """
