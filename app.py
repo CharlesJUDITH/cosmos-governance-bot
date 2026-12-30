@@ -15,15 +15,20 @@ def load_chain_endpoints(filename):
         return json.load(file)
 
 
-def fetch_active_governance_proposals(endpoint):
-    """Return the proposals in voting period, raising on any HTTP or JSON error."""
+def gov_get(endpoint, path, params=None):
+    """GET a path of the gov API as JSON, raising on any HTTP or JSON error."""
     base_url = f"{endpoint.rstrip('/')}/cosmos/gov"
-    params = {"proposal_status": "2"}  # PROPOSAL_STATUS_VOTING_PERIOD
-    response = requests.get(f"{base_url}/v1/proposals", params=params, timeout=TIMEOUT)
+    response = requests.get(f"{base_url}/v1/{path}", params=params, timeout=TIMEOUT)
     if response.status_code in (404, 501):  # Chain older than Cosmos SDK 0.46
-        response = requests.get(f"{base_url}/v1beta1/proposals", params=params, timeout=TIMEOUT)
+        response = requests.get(f"{base_url}/v1beta1/{path}", params=params, timeout=TIMEOUT)
     response.raise_for_status()
-    return response.json()["proposals"]
+    return response.json()
+
+
+def fetch_active_governance_proposals(endpoint):
+    """Return the proposals in voting period."""
+    # 2 is PROPOSAL_STATUS_VOTING_PERIOD
+    return gov_get(endpoint, "proposals", {"proposal_status": "2"})["proposals"]
 
 
 def proposal_id(proposal):
