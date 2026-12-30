@@ -115,6 +115,15 @@ class MainTest(unittest.TestCase):
                 self.assertIn("#7  Fund <!channel> & co", self.out.getvalue())
                 self.assertEqual(FakeServer.posts, [])
 
+    def test_only_reads_the_selected_chains(self):
+        FakeServer.routes = {"/good/cosmos/gov/v1/proposals": (200, {"proposals": [V1]})}
+        self.assertEqual(self.run_main(["good", "down"], "--only", "Good"), 0)  # "down" would fail
+        self.assertIn("Good #7", self.out.getvalue())
+        with self.assertRaises(SystemExit):
+            self.run_main(["good"], "--only", "good,typo", "--slack")
+        self.assertIn("typo", self.err.getvalue())
+        self.assertEqual(FakeServer.posts, [])
+
     def test_notifications_need_their_settings(self):
         for option in ("--slack", "--telegram"):
             with self.subTest(option=option), self.assertRaises(SystemExit):

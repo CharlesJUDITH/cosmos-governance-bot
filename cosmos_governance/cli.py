@@ -3,7 +3,7 @@ import argparse
 import os
 import sys
 
-from .chains import DEFAULT_CHAINS_FILE, fetch_all, load_chains
+from .chains import DEFAULT_CHAINS_FILE, fetch_all, load_chains, select_chains
 from .formatting import format_slack, format_telegram, format_terminal
 from .notify import notify, post_to_slack, post_to_telegram
 
@@ -11,6 +11,7 @@ from .notify import notify, post_to_slack, post_to_telegram
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chains", default=DEFAULT_CHAINS_FILE, help="path to the chains file")
+    parser.add_argument("--only", metavar="NAMES", help="chains to read, separated by commas (default: all)")
     parser.add_argument("--slack", action="store_true", help="send to Slack instead of printing")
     parser.add_argument("--telegram", action="store_true", help="send to Telegram instead of printing")
     args = parser.parse_args(argv)
@@ -23,7 +24,14 @@ def main(argv=None):
     if args.telegram and not (token and chat_id):
         parser.error("--telegram needs the TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables")
 
-    active, errors = fetch_all(load_chains(args.chains).values())
+    chains = load_chains(args.chains)
+    if args.only is not None:
+        try:
+            chains = select_chains(chains, args.only)
+        except ValueError as e:
+            parser.error(f"--only: {e}")
+
+    active, errors = fetch_all(chains.values())
     for chain, error in errors.items():
         print(f"Error fetching active proposals for {chain.name}: {error!r}", file=sys.stderr)
     ok = not errors
